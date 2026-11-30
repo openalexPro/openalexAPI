@@ -285,6 +285,43 @@ res$meta$count
 Each response carries the query that ran in `meta.x_query`: the OQL text (for
 translated queries) and the OQO.
 
+## Links
+
+`/links` serves the corpus's link table (`links/` next to the corpus folder,
+written by the corpus's source as the ecosystem standard asks), shaped like
+OpenAlex's `/links`: one record per link, `origin` → `target`, with the
+OpenAlex `link_type`.
+
+```
+/links?filter=target:W6931481510,link_type:part   (what is part of the work)
+/links?filter=origin:W6912726942                  (what the work points to)
+/links?filter=relation:IsSupplementTo|IsDocumentedBy
+/links?filter=link_type:null                      (relations OpenAlex has no type for)
+/links?group_by=relation
+```
+
+It serves everything the table holds, so it can give more than OpenAlex:
+
+- **all relations of the source:** a corpus from Zenodo
+  (openalexImportZenodo) has every related identifier Zenodo declares,
+  also those without an OpenAlex link type (`link_type` is then null; the
+  DataCite name is in `relation`);
+- **all columns as stored:** `relation`, `origin_in_corpus`,
+  `target_in_corpus` and the source's own (e.g. `zenodo_relation_declared`);
+- **no work has to be named**, and `group_by` takes `link_type`, `relation`,
+  `origin_in_corpus` or `target_in_corpus`.
+
+The filters are `origin` and `target` (any ID form, DOIs in any form, other
+identifiers as stored, e.g. `isbn:978…`), `link_type` (`part` or the full
+URL), `relation` (any case) and the two `*_in_corpus` flags; `|`, `!` and
+`null` work as for works. OpenAlex's translator does not know `/links`, so
+these are parsed locally.
+
+It can also give less: a corpus holds only the links its source wrote. A
+corpus from openalexPro has an empty link table (its citations are in
+`referenced_works`, which the `cites:` and `cited_by:` filters of `/works`
+use), so `/links` answers with no records.
+
 ## Responses
 
 Responses have the OpenAlex shape:

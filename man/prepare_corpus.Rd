@@ -39,4 +39,8 @@ The corpus can come from \code{openalexPro::pro_request_parquet()} (keeps
 \code{abstract_inverted_index} and adds \code{abstract}), from the JSONL path (only
 \code{abstract}), from a snapshot extraction, or from any source with the
 OpenAlex works schema.
+
+The link table of the ecosystem standard, \verb{links/} next to \code{corpus} (all
+\verb{*.parquet} below it), is read into a second table and served by \verb{/links}.
+Without it, \verb{/links} has no rows.
 }

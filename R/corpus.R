@@ -15,6 +15,10 @@
 #' `abstract`), from a snapshot extraction, or from any source with the
 #' OpenAlex works schema.
 #'
+#' The link table of the ecosystem standard, `links/` next to `corpus` (all
+#' `*.parquet` below it), is read into a second table and served by `/links`.
+#' Without it, `/links` has no rows.
+#'
 #' @param corpus Directory with the corpus Parquet files (searched
 #'   recursively).
 #' @param rebuild Rebuild the database even if a cached one exists.
@@ -33,10 +37,11 @@ prepare_corpus <- function(
   if (!length(files)) {
     stop("No Parquet files found in `", corpus, "`.", call. = FALSE)
   }
-  info <- file.info(files)
+  links <- .api_links_files(corpus)
+  info <- file.info(c(files, links))
   key <- .api_md5(c(.api_build_version, corpus,
                     # whole seconds: image layers and some file systems drop the fraction
-                    paste(files, info$size, floor(as.numeric(info$mtime)))))
+                    paste(c(files, links), info$size, floor(as.numeric(info$mtime)))))
   # one prefix per corpus, so the databases of older states can be found and removed
   prefix <- paste0("oaapi_", substr(.api_md5(corpus), 1, 8), "_")
   db <- file.path(cache_dir, paste0(prefix, key, ".duckdb"))
@@ -49,6 +54,7 @@ prepare_corpus <- function(
   con <- .api_con(tmp)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
   .api_build(con, files, corpus)
+  .api_build_links(con, links)
   DBI::dbExecute(con, "CREATE TABLE oaapi_meta (corpus VARCHAR, built TIMESTAMP)")
   DBI::dbExecute(con, paste0(
     "INSERT INTO oaapi_meta VALUES (", DBI::dbQuoteLiteral(con, corpus), ", now())"
@@ -66,7 +72,7 @@ prepare_corpus <- function(
 #' a version with another layout is rebuilt. Bump it when `.api_build()` changes.
 #' @keywords internal
 #' @noRd
-.api_build_version <- "7"
+.api_build_version <- "8"
 
 #' Columns added by openalexPro or a query, not OpenAlex fields: never served
 #' @keywords internal
@@ -143,6 +149,51 @@ prepare_corpus <- function(
   }
   .api_add_partitions(con, files, corpus)
   .api_add_fts(con)
+  invisible(con)
+}
+
+#' The link table's files: `*.parquet` below `links/` next to the corpus
+#' @keywords internal
+#' @noRd
+.api_links_files <- function(corpus) {
+  list.files(file.path(dirname(corpus), "links"), "\\.parquet$", recursive = TRUE,
+             full.names = TRUE)
+}
+
+#' Columns every link table has (STANDARD.md K1)
+#' @keywords internal
+#' @noRd
+.api_links_columns <- c(origin = "VARCHAR", target = "VARCHAR", link_type = "VARCHAR",
+                        relation = "VARCHAR", origin_in_corpus = "BOOLEAN",
+                        target_in_corpus = "BOOLEAN")
+
+#' Build the `links` table: all link rows (repeats across partitions removed),
+#' plus `oaapi_origin` / `oaapi_target` for matching ends in any form
+#'
+#' Missing standard columns are added as NULL, so every route can rely on
+#' them; extra columns (e.g. `zenodo_relation_declared`) are served as stored.
+#' @keywords internal
+#' @noRd
+.api_build_links <- function(con, files) {
+  std <- paste0("NULL::", .api_links_columns, " AS ", names(.api_links_columns))
+  if (!length(files)) {
+    DBI::dbExecute(con, paste("CREATE TABLE links AS SELECT", paste(std, collapse = ", "),
+                              "WHERE false"))
+  } else {
+    src <- paste0("read_parquet(", .api_sql_list(con, files),
+                  ", union_by_name = true, hive_partitioning = false)")
+    cols <- DBI::dbGetQuery(con, paste("DESCRIBE SELECT * FROM", src))$column_name
+    add <- std[!names(.api_links_columns) %in% cols]
+    DBI::dbExecute(con, paste0(
+      "CREATE TABLE links AS SELECT DISTINCT *", if (length(add)) paste0(", ", add, collapse = ""),
+      " FROM ", src
+    ))
+  }
+  DBI::dbExecute(con, paste(
+    "ALTER TABLE links ADD COLUMN oaapi_origin VARCHAR;",
+    "ALTER TABLE links ADD COLUMN oaapi_target VARCHAR;",
+    "UPDATE links SET oaapi_origin = link_key(origin), oaapi_target = link_key(target)"
+  ))
   invisible(con)
 }
 
