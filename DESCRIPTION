@@ -1,6 +1,6 @@
 Package: openalexAPI
 Title: Local OpenAlex-Compatible Web API over a Parquet Corpus
-Version: 0.1.1
+Version: 0.1.5
 Authors@R:
     person("Rainer M", "Krug", , "Rainer@krugs.de", role = c("aut", "cre"),
            comment = c(ORCID = "0000-0002-7490-0066"))
@@ -23,12 +23,12 @@ Imports:
     duckdb,
     httr2,
     jsonlite,
-    openalexPro,
     plumber2
 Suggests:
     callr,
     httpuv,
     knitr,
+    openalexPro,
     pkgload,
     quarto,
     rmarkdown,
@@ -38,5 +38,6 @@ Suggests:
     withr
 VignetteBuilder: quarto
 Config/testthat/edition: 3
+Config/openalexPro/standard: 0.1
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.1

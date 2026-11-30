@@ -59,11 +59,16 @@ OQO --> oqo_to_sql() (registry) --> .api_execute() / .api_execute_groups() --> J
 - **IDs match in any form**: `id_key()` / `doi_key()` SQL macros (R twins `.api_id_key()`,
   `.api_doi_key()`), applied to both sides; no assumption about the letter prefix (`wZ…` IDs).
 - **The corpus**: all `*.parquet` below the folder, works files only (`id` + `title`/
-  `display_name`), `union_by_name`, no hive columns, deduplicated on `id_key(id)`. Extra
+  `display_name`), `union_by_name`, `hive_partitioning = false`, deduplicated on `id_key(id)`.
+  Partition keys (any `key=value` folder, any depth) are parsed from the paths into
+  `oaapi_partitions MAP(VARCHAR, VARCHAR[])` with all values of a work (STANDARD.md L5a/L5c;
+  DuckDB's own `hive_partitioning` refuses mixed keys or depths), listed by `/corpus`. Extra
   columns are served as they are. Not served: `.api_not_served` (`page`, `citation`,
   `abstract`, `relevance_score`) and `oaapi_*`. `abstract_inverted_index` is rebuilt for
   JSONL-path corpora (round-trips exactly). Filter columns whose type differs between files are
-  cast back (`.api_column_types`).
+  cast back (`.api_column_types`). The snapshot's `abstract_inverted_index` is a JSON string: cast to
+  `MAP(VARCHAR, BIGINT[])` via JSON; records with repeated keys (~0.6 %) fail that cast and are
+  merged by `.api_merge_duplicate_keys()` (`json_each`).
 - **`.api_build_version`** is part of the cache key: **bump it whenever `.api_build()` (or
   anything it creates) changes**, or users keep a stale cache.
 - **Search**: two FTS tables (`oaapi_docs_stem` Porter + English stop words, `oaapi_docs_exact`
@@ -94,8 +99,22 @@ OQO --> oqo_to_sql() (registry) --> .api_execute() / .api_execute_groups() --> J
 `tools/benchmark.R` downloads an ~11,000-work corpus once and times every feature (filters,
 paging, sample, every `group_by`, all search forms, the 114-term example); run it after
 changes to the compiler or execution. On 11,000 works everything is under 0.35 s except the
-114-term search (1.7 s); building the database takes ~2 s. Costs grow about linearly with the
-number of works.
+114-term search (1.7 s); building the database takes ~2 s. Scaling on snapshot partitions
+(10k to 9.6M works, `tools/benchmark_scaling.csv`, figure `tools/plot_scaling.R` ->
+`man/figures/scaling.svg`, shown in the README): queries stay flat while the database fits in
+RAM (~7 GB per million works) and slow down sharply beyond. The build must not keep whole rows
+in memory: the dedup window function runs only when ids repeat, `preserve_insertion_order = false`.
+
+## Docker
+
+`docker/` (Dockerfile, `serve.R` entrypoint with a `prepare` argument, `compose.yaml` with
+Caddy pulling the published image, `compose.build.yaml` to build from the checkout instead).
+The image installs the package from the checkout; the corpus is mounted at `/corpus`, the
+database lives in a `/cache` volume. Build from the package root:
+`docker build -f docker/Dockerfile -t openalexapi .` (colima works).
+`.github/workflows/docker.yaml` publishes `ghcr.io/openalexpro/openalexapi` on each release
+(and manual runs: branch tag), amd64 and arm64 on native runners, merged by digest. The
+vignette points at `main`'s `docker/compose.yaml` and `Caddyfile`, so keep those working.
 
 ## Common Commands
 
@@ -106,6 +125,9 @@ devtools::test()          # NOT_CRAN=true for the server tests
 devtools::check(vignettes = FALSE)
 serve_corpus("tests/testthat/fixtures/corpus_jq", port = 8790)   # try the page
 ```
+
+openalexPro is only in Suggests (tests: round trips; `.api_abstract_sql` is a copy of
+`openalexPro::oa_works_abstract_sql()`, a test checks they agree).
 
 `devtools::build_readme()` fails (it installs the package and cannot resolve openalexPro from
 CRAN); README chunks are not evaluated, so render with `rmarkdown::render("README.Rmd")` and

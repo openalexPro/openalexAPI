@@ -1,3 +1,64 @@
+# openalexAPI 0.1.5
+
+- The Hive partition keys of the corpus folders (`query=a/`, `year=2020/`,
+  any key at any depth, also mixed in one corpus) are now kept per work, with
+  all values of a work that is in several partitions, and `/corpus` lists
+  them with the number of works per value. They are not served as fields of
+  the works. Follows the ecosystem standard (STANDARD.md L5a, L5c; #12).
+  Cached databases are rebuilt once.
+- openalexPro is no longer imported (only suggested, for the tests): the one
+  SQL expression used from it, the abstract text from
+  `abstract_inverted_index`, is now part of openalexAPI.
+- `DESCRIPTION` declares the ecosystem standard it follows
+  (`Config/openalexPro/standard: 0.1`).
+- `prepare_corpus()` (and so `serve_corpus()`) keeps the database in an
+  `API` folder next to the corpus, by default, instead of
+  `tools::R_user_dir("openalexAPI", "cache")`. For a corpus in
+  `my_project/parquet` that is `my_project/API/`, in the project folder as
+  in openalexPro. Pass `cache_dir` to keep it elsewhere; existing databases in
+  the old location are not moved and are rebuilt once.
+- When `prepare_corpus()` builds a new database, it deletes the databases of
+  earlier states of the same corpus. Database files are now named
+  `oaapi_<corpus>_<state>.duckdb`.
+- `serve_corpus()` failed with "`shared_home` can't be applied to the
+  database instance" when the database was still open in the R session (for
+  example from an earlier, interrupted `serve_corpus()`). It now reuses the
+  open database.
+- New CI check: a pull request fails when it breaks a MUST rule of the
+  ecosystem standard.
+
+# openalexAPI 0.1.4
+
+- `serve_corpus()` (and the Docker image) prints the addresses of the web page
+  and the API when the server starts. In Docker it shows the container's
+  port (8000), not the one published on the host.
+
+# openalexAPI 0.1.3
+
+- Web page: it selects and offers sorts only on columns the corpus has.
+  Searches on a corpus without `cited_by_count` (for example one imported
+  from Zenodo or policy sources) failed with "Unknown select field(s)".
+
+# openalexAPI 0.1.2
+
+- Snapshot corpora (openalexSnapshot, OpenAlex's Parquet snapshot) work: their
+  `abstract_inverted_index` is a JSON string, now read as a map. Records whose
+  index repeats a word (about 0.6 % in the snapshot) keep their abstract, with
+  the positions merged. Cached databases are rebuilt once.
+- Building the database needs less memory: works are deduplicated only when
+  the corpus has duplicates, and rows are not kept in order. A 9.6 million
+  work snapshot partition now builds on a 36 GB machine (13 minutes).
+- The cache key uses file times in whole seconds, so a database built inside
+  a Docker image is reused when the container starts.
+- Docker: each release is published as `ghcr.io/openalexpro/openalexapi`
+  (amd64 and arm64). `docker/compose.yaml` runs it behind Caddy (HTTPS), so a
+  server needs only Docker, two configuration files and the Parquet files;
+  see the vignette. `docker/Dockerfile` builds the image from a checkout.
+- README: query times, database size, build time and memory for 10,000 to
+  9.6 million works, with recommendations.
+- Tests: the online tests skip when OpenAlex's `/query` fails with a 5xx
+  (macOS CI runs failed on OpenAlex's 504s); the server's own errors still fail.
+
 # openalexAPI 0.1.1
 
 - Zenodo DOI (10.5281/zenodo.24514237, all versions) in `DESCRIPTION`, `CITATION`,
