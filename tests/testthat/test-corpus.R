@@ -24,7 +24,8 @@ test_that("the database goes next to the corpus by default", {
   dir.create(dir)
   file.copy(list.files(fixture("corpus_api"), full.names = TRUE), dir)
   db <- prepare_corpus(dir)
-  expect_identical(dirname(db), file.path(normalizePath(project), "API"))
+  # normalized on both sides: on Windows the separators differ
+  expect_identical(normalizePath(dirname(db)), normalizePath(file.path(project, "API")))
 })
 
 test_that("duplicate works across partitions are served once", {
