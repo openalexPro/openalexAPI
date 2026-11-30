@@ -1,4 +1,4 @@
-# openalexAPI (development version)
+# openalexAPI 0.1.5
 
 - The Hive partition keys of the corpus folders (`query=a/`, `year=2020/`,
   any key at any depth, also mixed in one corpus) are now kept per work, with
@@ -11,7 +11,6 @@
   `abstract_inverted_index`, is now part of openalexAPI.
 - `DESCRIPTION` declares the ecosystem standard it follows
   (`Config/openalexPro/standard: 0.1`).
-
 - `prepare_corpus()` (and so `serve_corpus()`) keeps the database in an
   `API` folder next to the corpus, by default, instead of
   `tools::R_user_dir("openalexAPI", "cache")`. For a corpus in
@@ -25,6 +24,8 @@
   database instance" when the database was still open in the R session (for
   example from an earlier, interrupted `serve_corpus()`). It now reuses the
   open database.
+- New CI check: a pull request fails when it breaks a MUST rule of the
+  ecosystem standard.
 
 # openalexAPI 0.1.4
 
