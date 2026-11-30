@@ -11,7 +11,8 @@
 #' * `GET /?oql=...` and `GET /?oqo=...`, `POST /` with `oqo` or `oql` and the
 #'   view parameters `select`, `sort`, `per_page`, `page`, `cursor`
 #' * `POST /query`: forwarded to OpenAlex (translation)
-#' * `GET /corpus`: what is served (filters, group_by columns)
+#' * `GET /corpus`: what is served (filters, group_by columns) and the
+#'   partition keys of the corpus folders with the number of works per value
 #' * `/`: a web page for running queries in the browser (`/app`)
 #'
 #' Classic URLs and OQL are translated to OQO by OpenAlex's free `/query`
@@ -166,6 +167,7 @@ serve_corpus <- function(
         corpus = ctx$corpus,
         works = DBI::dbGetQuery(ctx$con, "SELECT count(*) AS n FROM works")$n,
         columns = ctx$served,
+        partitions = .api_partitions(ctx$con),
         filters = sort(names(reg)[ok]),
         filters_unavailable = sort(names(reg)[!ok]),
         group_by = intersect(names(.api_groups_works()), names(reg)[ok])

@@ -47,7 +47,9 @@ It is meant for **project-sized corpora**, not the whole snapshot.
 ## Installation
 
 openalexAPI is not on the openalexPro r-universe yet. Install it from
-GitHub; its dependencies, openalexPro included, come along:
+GitHub; its dependencies come along. openalexPro, to download from the
+server in R, is installed separately
+(`pak::pak("openalexPro/openalexPro")`):
 
 ``` r
 # install.packages("pak")

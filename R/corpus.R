@@ -2,7 +2,10 @@
 #'
 #' Reads all Parquet files below `corpus` into one DuckDB database file: one
 #' row per work (duplicates across partitions removed), with helper columns
-#' for ID and DOI matching and the abstract as text. The database is cached
+#' for ID and DOI matching and the abstract as text. The Hive partition keys
+#' of the folders (`query=a/`, `year=2020/`, any key and depth) are kept per
+#' work, with all values of a work that is in several partitions; they are
+#' listed by the `/corpus` route, not served as fields of the works. The database is cached
 #' and reused while the corpus files are unchanged (same paths, sizes and
 #' modification times). When a new database is built, the databases of
 #' earlier states of the same corpus in `cache_dir` are deleted.
@@ -10,7 +13,7 @@
 #' The corpus can come from `openalexPro::pro_request_parquet()` (keeps
 #' `abstract_inverted_index` and adds `abstract`), from the JSONL path (only
 #' `abstract`), from a snapshot extraction, or from any source with the
-#' OpenAlex works schema. Hive partition columns are not read.
+#' OpenAlex works schema.
 #'
 #' @param corpus Directory with the corpus Parquet files (searched
 #'   recursively).
@@ -45,7 +48,7 @@ prepare_corpus <- function(
   unlink(c(tmp, paste0(tmp, ".wal")))
   con <- .api_con(tmp)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
-  .api_build(con, files)
+  .api_build(con, files, corpus)
   DBI::dbExecute(con, "CREATE TABLE oaapi_meta (corpus VARCHAR, built TIMESTAMP)")
   DBI::dbExecute(con, paste0(
     "INSERT INTO oaapi_meta VALUES (", DBI::dbQuoteLiteral(con, corpus), ", now())"
@@ -63,7 +66,7 @@ prepare_corpus <- function(
 #' a version with another layout is rebuilt. Bump it when `.api_build()` changes.
 #' @keywords internal
 #' @noRd
-.api_build_version <- "6"
+.api_build_version <- "7"
 
 #' Columns added by openalexPro or a query, not OpenAlex fields: never served
 #' @keywords internal
@@ -73,7 +76,7 @@ prepare_corpus <- function(
 #' Build the `works` table from the Parquet files
 #' @keywords internal
 #' @noRd
-.api_build <- function(con, files) {
+.api_build <- function(con, files, corpus) {
   wf <- .api_works_files(con, files)
   files <- wf$files
   src <- paste0(
@@ -102,9 +105,9 @@ prepare_corpus <- function(
   abstract_text <- if (has("abstract")) {
     "abstract"
   } else if (aii_text) {
-    gsub("abstract_inverted_index", .api_aii_cast, openalexPro::oa_works_abstract_sql(), fixed = TRUE)
+    gsub("abstract_inverted_index", .api_aii_cast, .api_abstract_sql, fixed = TRUE)
   } else if (has("abstract_inverted_index")) {
-    openalexPro::oa_works_abstract_sql()
+    .api_abstract_sql
   } else {
     "NULL"
   }
@@ -138,8 +141,68 @@ prepare_corpus <- function(
   if (aii_text) {
     .api_merge_duplicate_keys(con, src)
   }
+  .api_add_partitions(con, files, corpus)
   .api_add_fts(con)
   invisible(con)
+}
+
+#' Hive partition keys of each file: `key=value` folders below `corpus`
+#'
+#' Any key at any depth; values are URL-decoded as in Hive. A data frame
+#' `file, key, value` (no rows when the corpus has no partition folders).
+#' @keywords internal
+#' @noRd
+.api_partition_keys <- function(files, corpus) {
+  rel <- substring(dirname(files), nchar(corpus) + 2L)
+  parts <- strsplit(rel, "/", fixed = TRUE)
+  out <- lapply(seq_along(files), function(i) {
+    kv <- grep("^[^=]+=", parts[[i]], value = TRUE)
+    data.frame(file = rep(files[[i]], length(kv)), key = sub("=.*$", "", kv),
+               value = vapply(sub("^[^=]+=", "", kv), utils::URLdecode, ""))
+  })
+  out <- do.call(rbind, out)
+  rownames(out) <- NULL
+  out
+}
+
+#' `oaapi_partitions`: per work, a MAP of partition key to all its values (L5a)
+#'
+#' Read from the folder names, not with DuckDB's `hive_partitioning`, which
+#' refuses files with different keys or depths (L5c). A key missing in a
+#' file's path is missing in the MAP. NULL when the corpus has no partitions.
+#' @keywords internal
+#' @noRd
+.api_add_partitions <- function(con, files, corpus) {
+  DBI::dbExecute(con, "ALTER TABLE works ADD COLUMN oaapi_partitions MAP(VARCHAR, VARCHAR[])")
+  pk <- .api_partition_keys(files, corpus)
+  if (!nrow(pk)) return(invisible(con))
+  DBI::dbWriteTable(con, "oaapi_pk", pk, temporary = TRUE)
+  on.exit(DBI::dbExecute(con, "DROP TABLE IF EXISTS oaapi_pk"), add = TRUE)
+  # ponytail: groups all (id, key, value) rows in one aggregate; fine for project corpora
+  DBI::dbExecute(con, paste0(
+    "UPDATE works SET oaapi_partitions = p.m FROM (",
+    "  SELECT i, map_from_entries(list({key: key, value: v} ORDER BY key)) AS m FROM (",
+    "    SELECT id_key(f.id) AS i, pk.key, list(DISTINCT pk.value ORDER BY pk.value) AS v",
+    "    FROM read_parquet(", .api_sql_list(con, unique(pk$file)),
+    "      , union_by_name = true, hive_partitioning = false, filename = 'oaapi_file') f",
+    "    JOIN oaapi_pk pk ON pk.file = f.oaapi_file WHERE f.id IS NOT NULL",
+    "    GROUP BY ALL) GROUP BY i",
+    ") p WHERE works.oaapi_id = p.i"
+  ))
+  invisible(con)
+}
+
+#' Partition keys with the number of works per value, for `/corpus`
+#' @keywords internal
+#' @noRd
+.api_partitions <- function(con) {
+  d <- DBI::dbGetQuery(con, paste(
+    "SELECT key, value, count(*) AS n FROM (SELECT e.key AS key, unnest(e.value) AS value",
+    "FROM (SELECT unnest(map_entries(oaapi_partitions)) AS e FROM works))",
+    "GROUP BY ALL ORDER BY key, value"
+  ))
+  if (!nrow(d)) return(stats::setNames(list(), character()))
+  lapply(split(d, d$key), function(x) as.list(stats::setNames(x$n, x$value)))
 }
 
 #' Full-text indexes over title and abstract, BM25
@@ -268,6 +331,21 @@ prepare_corpus <- function(
   if (length(out)) paste0("REPLACE (", paste(out, collapse = ", "), ")") else ""
 }
 
+#' The abstract text from `abstract_inverted_index` (SQL expression)
+#'
+#' The words sorted by position, joined by single spaces. Same as
+#' `openalexPro::oa_works_abstract_sql()`, copied so that openalexAPI does not
+#' import openalexPro for one expression (a test checks that both agree).
+#' @keywords internal
+#' @noRd
+.api_abstract_sql <- paste0(
+  "CASE WHEN abstract_inverted_index IS NULL THEN NULL ELSE array_to_string(",
+  "list_transform(list_sort(flatten(apply(",
+  "map_entries(abstract_inverted_index::JSON::MAP(VARCHAR, BIGINT[])), ",
+  "lambda x: apply(x.value, lambda p: {pos: p, word: x.key})))), ",
+  "lambda e: e.word), ' ') END"
+)
+
 #' A JSON-string inverted index as a MAP (NULL if it cannot be cast)
 #' @keywords internal
 #' @noRd
@@ -299,7 +377,7 @@ prepare_corpus <- function(
     "WHERE works.oaapi_id = oaapi_dup.i AND works.abstract_inverted_index IS NULL"
   ))
   DBI::dbExecute(con, paste0(
-    "UPDATE works SET oaapi_abstract = ", openalexPro::oa_works_abstract_sql(),
+    "UPDATE works SET oaapi_abstract = ", .api_abstract_sql,
     " WHERE oaapi_id IN (SELECT i FROM oaapi_dup)"
   ))
   invisible(con)

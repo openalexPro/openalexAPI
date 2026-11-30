@@ -65,7 +65,10 @@ What it accepts and does:
   Other tables in the folder, such as openalexSnowball edges or the `members/`
   of a collection, are skipped with a message.
 - **One record per work.** Works repeated across `query=` partitions are
-  served once, and hive partition columns are not read.
+  served once. The partition keys of the folders (`query=`, `year=`, any key
+  and depth) are kept with all values of each work and listed, with the
+  number of works per value, by `/corpus`; they are not served as fields of
+  the works.
 - **IDs and DOIs in any form.** `https://openalex.org/W123`, `W123`, `w123`
   and other prefixes (`ABC123`) all match each other; so do
   `https://doi.org/10.…`, `doi:10.…` and `10.…`.

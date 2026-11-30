@@ -73,6 +73,7 @@ test_that("errors have an OpenAlex shape and status", {
   expect_equal(call_api(url, "/", oqo_body(list(), select = "nope"))$status, 400)
   info <- call_api(url, "/corpus")$json
   expect_equal(info$works, 369)
+  expect_equal(sum(unlist(info$partitions$page)), 369)
   expect_true("type" %in% unlist(info$filters))
 })
 
