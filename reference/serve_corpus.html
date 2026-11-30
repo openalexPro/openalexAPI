@@ -11,7 +11,7 @@ and the download functions of openalexPro work against it unchanged:"></head><bo
 
     <a class="navbar-brand me-2" href="../index.html">openalexAPI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.4</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -35,7 +35,7 @@ and the download functions of openalexPro work against it unchanged:"></head><bo
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Serve a corpus as an OpenAlex-compatible API</h1>
-      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/v0.1.4/R/routes.R" class="external-link"><code>R/routes.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/main/R/routes.R" class="external-link"><code>R/routes.R</code></a></small>
       <div class="d-none name"><code>serve_corpus.Rd</code></div>
     </div>
 
@@ -103,7 +103,8 @@ value as the group <code>unknown</code>)</p></li>
 <li><p><code>GET /?oql=...</code> and <code>GET /?oqo=...</code>, <code>POST /</code> with <code>oqo</code> or <code>oql</code> and the
 view parameters <code>select</code>, <code>sort</code>, <code>per_page</code>, <code>page</code>, <code>cursor</code></p></li>
 <li><p><code>POST /query</code>: forwarded to OpenAlex (translation)</p></li>
-<li><p><code>GET /corpus</code>: what is served (filters, group_by columns)</p></li>
+<li><p><code>GET /corpus</code>: what is served (filters, group_by columns) and the
+partition keys of the corpus folders with the number of works per value</p></li>
 <li><p><code>/</code>: a web page for running queries in the browser (<code>/app</code>)</p></li>
 </ul><p>Classic URLs and OQL are translated to OQO by OpenAlex's free <code>/query</code>
 endpoint (the network is needed, no credits are spent); an OQO runs fully

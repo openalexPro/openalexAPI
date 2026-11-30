@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">openalexAPI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.4</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -31,9 +31,22 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/openalexPro/openalexAPI/blob/v0.1.4/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/openalexPro/openalexAPI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.1.5" id="openalexapi-015">openalexAPI 0.1.5<a class="anchor" aria-label="anchor" href="#openalexapi-015"></a></h2>
+<ul><li>The Hive partition keys of the corpus folders (<code>query=a/</code>, <code>year=2020/</code>, any key at any depth, also mixed in one corpus) are now kept per work, with all values of a work that is in several partitions, and <code>/corpus</code> lists them with the number of works per value. They are not served as fields of the works. Follows the ecosystem standard (STANDARD.md L5a, L5c; <a href="https://github.com/openalexPro/openalexAPI/issues/12" class="external-link">#12</a>). Cached databases are rebuilt once.</li>
+<li>openalexPro is no longer imported (only suggested, for the tests): the one SQL expression used from it, the abstract text from <code>abstract_inverted_index</code>, is now part of openalexAPI.</li>
+<li>
+<code>DESCRIPTION</code> declares the ecosystem standard it follows (<code>Config/openalexPro/standard: 0.1</code>).</li>
+<li>
+<code><a href="../reference/prepare_corpus.html">prepare_corpus()</a></code> (and so <code><a href="../reference/serve_corpus.html">serve_corpus()</a></code>) keeps the database in an <code>API</code> folder next to the corpus, by default, instead of <code>tools::R_user_dir("openalexAPI", "cache")</code>. For a corpus in <code>my_project/parquet</code> that is <code>my_project/API/</code>, in the project folder as in openalexPro. Pass <code>cache_dir</code> to keep it elsewhere; existing databases in the old location are not moved and are rebuilt once.</li>
+<li>When <code><a href="../reference/prepare_corpus.html">prepare_corpus()</a></code> builds a new database, it deletes the databases of earlier states of the same corpus. Database files are now named <code>oaapi_&lt;corpus&gt;_&lt;state&gt;.duckdb</code>.</li>
+<li>
+<code><a href="../reference/serve_corpus.html">serve_corpus()</a></code> failed with “<code>shared_home</code> can’t be applied to the database instance” when the database was still open in the R session (for example from an earlier, interrupted <code><a href="../reference/serve_corpus.html">serve_corpus()</a></code>). It now reuses the open database.</li>
+<li>New CI check: a pull request fails when it breaks a MUST rule of the ecosystem standard.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.4" id="openalexapi-014">openalexAPI 0.1.4<a class="anchor" aria-label="anchor" href="#openalexapi-014"></a></h2>
 <ul><li>

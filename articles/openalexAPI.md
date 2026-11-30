@@ -31,9 +31,10 @@ db <- prepare_corpus("my_project/parquet")
 
 [`prepare_corpus()`](https://openalexpro.github.io/openalexAPI/reference/prepare_corpus.md)
 reads every Parquet file below the folder into one DuckDB database and
-caches it under `tools::R_user_dir("openalexAPI", "cache")`. It is
-rebuilt only when the files change (paths, sizes, modification times) or
-a new version of openalexAPI changes the layout.
+caches it in an `API` folder next to the corpus (here `my_project/API/`,
+in the project folder), or in `cache_dir` if given. It is rebuilt only
+when the files change (paths, sizes, modification times) or a new
+version of openalexAPI changes the layout.
 [`serve_corpus()`](https://openalexpro.github.io/openalexAPI/reference/serve_corpus.md)
 calls it, so you rarely need it yourself, except to build the database
 ahead of time for a large corpus.
@@ -51,7 +52,10 @@ What it accepts and does:
   `display_name`). Other tables in the folder, such as openalexSnowball
   edges or the `members/` of a collection, are skipped with a message.
 - **One record per work.** Works repeated across `query=` partitions are
-  served once, and hive partition columns are not read.
+  served once. The partition keys of the folders (`query=`, `year=`, any
+  key and depth) are kept with all values of each work and listed, with
+  the number of works per value, by `/corpus`; they are not served as
+  fields of the works.
 - **IDs and DOIs in any form.** `https://openalex.org/W123`, `W123`,
   `w123` and other prefixes (`ABC123`) all match each other; so do
   `https://doi.org/10.…`, `doi:10.…` and `10.…`.

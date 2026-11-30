@@ -67,7 +67,9 @@ The plumber2 api object, invisibly.
 
 - `POST /query`: forwarded to OpenAlex (translation)
 
-- `GET /corpus`: what is served (filters, group_by columns)
+- `GET /corpus`: what is served (filters, group_by columns) and the
+  partition keys of the corpus folders with the number of works per
+  value
 
 - `/`: a web page for running queries in the browser (`/app`)
 

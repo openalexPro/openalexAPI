@@ -2,9 +2,14 @@
 
 Reads all Parquet files below `corpus` into one DuckDB database file:
 one row per work (duplicates across partitions removed), with helper
-columns for ID and DOI matching and the abstract as text. The database
-is cached and reused while the corpus files are unchanged (same paths,
-sizes and modification times).
+columns for ID and DOI matching and the abstract as text. The Hive
+partition keys of the folders (`query=a/`, `year=2020/`, any key and
+depth) are kept per work, with all values of a work that is in several
+partitions; they are listed by the `/corpus` route, not served as fields
+of the works. The database is cached and reused while the corpus files
+are unchanged (same paths, sizes and modification times). When a new
+database is built, the databases of earlier states of the same corpus in
+`cache_dir` are deleted.
 
 ## Usage
 
@@ -12,7 +17,7 @@ sizes and modification times).
 prepare_corpus(
   corpus,
   rebuild = FALSE,
-  cache_dir = tools::R_user_dir("openalexAPI", "cache")
+  cache_dir = file.path(dirname(corpus), "API")
 )
 ```
 
@@ -28,7 +33,9 @@ prepare_corpus(
 
 - cache_dir:
 
-  Where the database files are kept.
+  Where the database files are kept. Defaults to an `API` folder next to
+  `corpus`, i.e. in the project folder (as in openalexPro), so the
+  database stays with the corpus it was built from.
 
 ## Value
 
@@ -40,4 +47,4 @@ The corpus can come from
 [`openalexPro::pro_request_parquet()`](https://openalexpro.github.io/openalexPro/reference/pro_request_parquet.html)
 (keeps `abstract_inverted_index` and adds `abstract`), from the JSONL
 path (only `abstract`), from a snapshot extraction, or from any source
-with the OpenAlex works schema. Hive partition columns are not read.
+with the OpenAlex works schema.

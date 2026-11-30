@@ -16,6 +16,8 @@ Useful links:
 
 - <https://openalexpro.github.io/openalexAPI/>
 
+- [doi:10.5281/zenodo.24514237](https://doi.org/10.5281/zenodo.24514237)
+
 - Report bugs at <https://github.com/openalexPro/openalexAPI/issues>
 
 ## Author
