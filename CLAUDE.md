@@ -59,7 +59,10 @@ OQO --> oqo_to_sql() (registry) --> .api_execute() / .api_execute_groups() --> J
 - **IDs match in any form**: `id_key()` / `doi_key()` SQL macros (R twins `.api_id_key()`,
   `.api_doi_key()`), applied to both sides; no assumption about the letter prefix (`wZ…` IDs).
 - **The corpus**: all `*.parquet` below the folder, works files only (`id` + `title`/
-  `display_name`), `union_by_name`, no hive columns, deduplicated on `id_key(id)`. Extra
+  `display_name`), `union_by_name`, `hive_partitioning = false`, deduplicated on `id_key(id)`.
+  Partition keys (any `key=value` folder, any depth) are parsed from the paths into
+  `oaapi_partitions MAP(VARCHAR, VARCHAR[])` with all values of a work (STANDARD.md L5a/L5c;
+  DuckDB's own `hive_partitioning` refuses mixed keys or depths), listed by `/corpus`. Extra
   columns are served as they are. Not served: `.api_not_served` (`page`, `citation`,
   `abstract`, `relevance_score`) and `oaapi_*`. `abstract_inverted_index` is rebuilt for
   JSONL-path corpora (round-trips exactly). Filter columns whose type differs between files are
@@ -122,6 +125,9 @@ devtools::test()          # NOT_CRAN=true for the server tests
 devtools::check(vignettes = FALSE)
 serve_corpus("tests/testthat/fixtures/corpus_jq", port = 8790)   # try the page
 ```
+
+openalexPro is only in Suggests (tests: round trips; `.api_abstract_sql` is a copy of
+`openalexPro::oa_works_abstract_sql()`, a test checks they agree).
 
 `devtools::build_readme()` fails (it installs the package and cannot resolve openalexPro from
 CRAN); README chunks are not evaluated, so render with `rmarkdown::render("README.Rmd")` and

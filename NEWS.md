@@ -1,5 +1,17 @@
 # openalexAPI (development version)
 
+- The Hive partition keys of the corpus folders (`query=a/`, `year=2020/`,
+  any key at any depth, also mixed in one corpus) are now kept per work, with
+  all values of a work that is in several partitions, and `/corpus` lists
+  them with the number of works per value. They are not served as fields of
+  the works. Follows the ecosystem standard (STANDARD.md L5a, L5c; #12).
+  Cached databases are rebuilt once.
+- openalexPro is no longer imported (only suggested, for the tests): the one
+  SQL expression used from it, the abstract text from
+  `abstract_inverted_index`, is now part of openalexAPI.
+- `DESCRIPTION` declares the ecosystem standard it follows
+  (`Config/openalexPro/standard: 0.1`).
+
 - `prepare_corpus()` (and so `serve_corpus()`) keeps the database in an
   `API` folder next to the corpus, by default, instead of
   `tools::R_user_dir("openalexAPI", "cache")`. For a corpus in
