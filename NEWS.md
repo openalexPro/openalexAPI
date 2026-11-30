@@ -1,3 +1,5 @@
+# openalexAPI (development version)
+
 # openalexAPI 0.1.5
 
 - The Hive partition keys of the corpus folders (`query=a/`, `year=2020/`,
