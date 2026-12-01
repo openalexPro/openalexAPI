@@ -114,7 +114,7 @@ test_that("openalexPro downloads from the server like from OpenAlex", {
     pages <- list.files(out, "^results_page_[0-9]+\\.parquet$", recursive = TRUE)
     expect_length(pages, ceiling(length(want) / 10))
     got <- DBI::dbGetQuery(con, sprintf(
-      "SELECT id, abstract FROM read_parquet('%s/**/*.parquet')", out))
+      "SELECT id, abstract FROM read_parquet('%s/parquet/**/*.parquet')", out))
     expect_equal(sort(got$id), want, label = via)
     # openalexPro rebuilt the abstracts from the served inverted index
     expect_equal(sum(!is.na(got$abstract)), n_sql(con, sprintf(
@@ -180,7 +180,7 @@ test_that("openalexPro downloads a sample spanning pages consistently", {
                            verbose = FALSE)
     con <- DBI::dbConnect(duckdb::duckdb())
     on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
-    DBI::dbGetQuery(con, sprintf("SELECT id FROM read_parquet('%s/**/*.parquet')", out))$id
+    DBI::dbGetQuery(con, sprintf("SELECT id FROM read_parquet('%s/parquet/**/*.parquet')", out))$id
   })
   for (x in ids) {
     expect_length(x, 45)
@@ -222,7 +222,7 @@ test_that("openalexPro downloads grouped results from the server", {
     out <- withr::local_tempdir()
     fetch(q, project_folder = out, via = via, progress = FALSE, verbose = FALSE)
     got <- DBI::dbGetQuery(con, sprintf(
-      "SELECT key, count FROM read_parquet('%s/**/*.parquet')", out))
+      "SELECT key, count FROM read_parquet('%s/parquet/**/*.parquet')", out))
     expect_setequal(got$key, want$key)
     expect_equal(got$count[match(want$key, got$key)], as.numeric(want$n), label = via)
   }
@@ -239,7 +239,7 @@ test_that("openalexPro downloads grouped results from the server", {
     pages <- list.files(out, "^group_by_page_[0-9]+\\.parquet$", recursive = TRUE)
     expect_length(pages, ceiling(want / 5))
     got <- DBI::dbGetQuery(con, sprintf(
-      "SELECT key FROM read_parquet('%s/**/*.parquet')", out))$key
+      "SELECT key FROM read_parquet('%s/parquet/**/*.parquet')", out))$key
     expect_length(got, want)
     expect_false(anyDuplicated(got) > 0)
   }
@@ -283,7 +283,7 @@ test_that("openalexPro downloads search results from the server", {
     out <- withr::local_tempdir()
     fetch(q, project_folder = out, via = via, progress = FALSE, verbose = FALSE)
     got <- DBI::dbGetQuery(con, sprintf(
-      "SELECT id, relevance_score FROM read_parquet('%s/**/*.parquet')", out))
+      "SELECT id, relevance_score FROM read_parquet('%s/parquet/**/*.parquet')", out))
     expect_equal(sort(got$id), want, label = via)
     expect_true(all(!is.na(got$relevance_score)), label = via)
   }
