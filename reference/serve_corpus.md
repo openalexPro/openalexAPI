@@ -65,6 +65,15 @@ The plumber2 api object, invisibly.
 - `GET /?oql=...` and `GET /?oqo=...`, `POST /` with `oqo` or `oql` and
   the view parameters `select`, `sort`, `per_page`, `page`, `cursor`
 
+- `GET /links?filter=...`: the corpus's link table (`links/` next to
+  `corpus`), shaped like OpenAlex's `/links`. Filters `origin`, `target`
+  (any ID form, or a DOI), `link_type` (`part` or the full URL),
+  `relation`, `origin_in_corpus`, `target_in_corpus`; `|` for any of
+  several values, `!` to negate, `null` for missing. Unlike OpenAlex, no
+  work needs to be named, and `group_by` takes `link_type`, `relation`
+  or the `*_in_corpus` flags. Records are returned as stored, with all
+  their columns (e.g. `relation`, which OpenAlex does not return)
+
 - `POST /query`: forwarded to OpenAlex (translation)
 
 - `GET /corpus`: what is served (filters, group_by columns) and the

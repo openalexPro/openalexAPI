@@ -21,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">openalexAPI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.6</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -54,7 +54,7 @@
 
 
 
-      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/v0.1.5/vignettes/openalexAPI.qmd" class="external-link"><code>vignettes/openalexAPI.qmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/main/vignettes/openalexAPI.qmd" class="external-link"><code>vignettes/openalexAPI.qmd</code></a></small>
       <div class="d-none name"><code></code></div>
     </div>
 
@@ -217,6 +217,25 @@
 <span><span class="va">res</span><span class="op">$</span><span class="va">meta</span><span class="op">$</span><span class="va">count</span></span></code></pre></div>
 </div>
 <p>Each response carries the query that ran in <code>meta.x_query</code>: the OQL text (for translated queries) and the OQO.</p>
+</section><section class="level2"><h3 id="links">Links<a class="anchor" aria-label="anchor" href="#links"></a>
+</h3>
+<p><code>/links</code> serves the corpus’s link table (<code>links/</code> next to the corpus folder, written by the corpus’s source as the ecosystem standard asks), shaped like OpenAlex’s <code>/links</code>: one record per link, <code>origin</code> → <code>target</code>, with the OpenAlex <code>link_type</code>.</p>
+<pre><code>/links?filter=target:W6931481510,link_type:part   (what is part of the work)
+/links?filter=origin:W6912726942                  (what the work points to)
+/links?filter=relation:IsSupplementTo|IsDocumentedBy
+/links?filter=link_type:null                      (relations OpenAlex has no type for)
+/links?group_by=relation</code></pre>
+<p>It serves everything the table holds, so it can give more than OpenAlex:</p>
+<ul>
+<li>
+<strong>all relations of the source:</strong> a corpus from Zenodo (openalexImportZenodo) has every related identifier Zenodo declares, also those without an OpenAlex link type (<code>link_type</code> is then null; the DataCite name is in <code>relation</code>);</li>
+<li>
+<strong>all columns as stored:</strong> <code>relation</code>, <code>origin_in_corpus</code>, <code>target_in_corpus</code> and the source’s own (e.g. <code>zenodo_relation_declared</code>);</li>
+<li>
+<strong>no work has to be named</strong>, and <code>group_by</code> takes <code>link_type</code>, <code>relation</code>, <code>origin_in_corpus</code> or <code>target_in_corpus</code>.</li>
+</ul>
+<p>The filters are <code>origin</code> and <code>target</code> (any ID form, DOIs in any form, other identifiers as stored, e.g. <code>isbn:978…</code>), <code>link_type</code> (<code>part</code> or the full URL), <code>relation</code> (any case) and the two <code>*_in_corpus</code> flags; <code>|</code>, <code>!</code> and <code>null</code> work as for works. OpenAlex’s translator does not know <code>/links</code>, so these are parsed locally.</p>
+<p>It can also give less: a corpus holds only the links its source wrote. A corpus from openalexPro has an empty link table (its citations are in <code>referenced_works</code>, which the <code>cites:</code> and <code>cited_by:</code> filters of <code>/works</code> use), so <code>/links</code> answers with no records.</p>
 </section><section class="level2"><h3 id="responses">Responses<a class="anchor" aria-label="anchor" href="#responses"></a>
 </h3>
 <p>Responses have the OpenAlex shape:</p>
@@ -234,7 +253,7 @@
 </h2>
 <p>Point openalexPro at the local server with <code>endpoint</code>. Everything else works as it does with OpenAlex: paging, <code>via = "url"</code> or <code>via = "oqo"</code>, grouped results, search, conversion to Parquet.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb13"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/openalexPro/openalexPro" class="external-link">openalexPro</a></span><span class="op">)</span></span>
 <span><span class="va">ep</span> <span class="op">&lt;-</span> <span class="st">"http://127.0.0.1:8000"</span></span>
 <span></span>
@@ -411,7 +430,7 @@
 </h2>
 <p><code><a href="../reference/oqo_to_sql.html">oqo_to_sql()</a></code> shows the SQL a query becomes:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">con</span> <span class="op">&lt;-</span> <span class="fu">DBI</span><span class="fu">::</span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect</a></span><span class="op">(</span><span class="fu">duckdb</span><span class="fu">::</span><span class="fu"><a href="https://r.duckdb.org/reference/duckdb.html" class="external-link">duckdb</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/oqo_to_sql.html">oqo_to_sql</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>get_rows <span class="op">=</span> <span class="st">"works"</span>, filter_rows <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>column_id <span class="op">=</span> <span class="st">"type"</span>, value <span class="op">=</span> <span class="st">"article"</span><span class="op">)</span>,</span>

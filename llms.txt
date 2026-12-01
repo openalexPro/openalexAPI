@@ -1,9 +1,8 @@
 # openalexAPI
 
-> **Alpha.** openalexAPI works and is tested, but its functions,
-> arguments and the details of its responses may still change between
-> versions. It is not on the openalexPro r-universe yet; install it from
-> GitHub.
+> **Beta.** openalexAPI works and is tested, and its functions and
+> routes are settled; details of arguments and responses may still
+> change between versions.
 
 **openalexAPI** serves a local Parquet corpus of OpenAlex works through
 a web API that answers like the [OpenAlex
@@ -32,24 +31,23 @@ It is meant for **project-sized corpora**, not the whole snapshot.
 
 ## Installation
 
-openalexAPI is not on the openalexPro r-universe yet. Install it from
-GitHub; its dependencies come along. openalexPro, to download from the
-server in R, is installed separately
-(`pak::pak("openalexPro/openalexPro")`):
+From the openalexPro r-universe, with its dependencies. openalexPro, to
+download from the server in R, is installed the same way:
+
+``` r
+
+install.packages(
+  "openalexAPI",
+  repos = c("https://openalexpro.r-universe.dev", "https://cloud.r-project.org")
+)
+```
+
+The development version from GitHub:
 
 ``` r
 
 # install.packages("pak")
-pak::pak("openalexPro/openalexAPI")       # main: the current alpha version
-pak::pak("openalexPro/openalexAPI@dev")   # dev: the newest changes
-```
-
-Or with remotes:
-
-``` r
-
-# install.packages("remotes")
-remotes::install_github("openalexPro/openalexAPI")
+pak::pak("openalexPro/openalexAPI@dev")
 ```
 
 ## Quick start
@@ -119,6 +117,11 @@ access.
   phrases must appear in order, proximity (`"a"~N~"b"`, `"a b"~N`)
   works, and wildcards work with `.exact`. Results are ranked by
   `relevance_score` (BM25).
+- **`/links`** serves the corpus’s link table (`links/` next to the
+  corpus), shaped like OpenAlex’s `/links`, with all link types and
+  relations the source wrote (e.g. every related identifier of a Zenodo
+  corpus), filters on `origin`, `target`, `link_type`, `relation`, and
+  `group_by`.
 - **Records** are returned as stored, including fields that are not
   OpenAlex’s. You can use `select`, `sort`, `per_page`, `page`, `cursor`
   and `sample`/`seed`, and look up single works by ID or DOI.
@@ -130,6 +133,9 @@ access.
   text. The stemmer folds more word forms than OpenAlex’s, so stemmed
   counts can be higher. Proximity allows up to N words between the
   terms, an approximation of OpenAlex’s.
+- **Links** are those of the corpus’s link table. A corpus from
+  openalexPro has none (its citations are in `referenced_works`), so
+  `/links` is empty there.
 - **Display names:** countries, languages and licenses use the code as
   the display name in `group_by` results (“AU” rather than “Australia”).
 - **Unsupported features** get a clear HTTP 400 that names them:

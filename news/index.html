@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">openalexAPI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.6</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -31,9 +31,14 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/openalexPro/openalexAPI/blob/v0.1.5/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/openalexPro/openalexAPI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.1.6" id="openalexapi-016">openalexAPI 0.1.6<a class="anchor" aria-label="anchor" href="#openalexapi-016"></a></h2>
+<ul><li><p>Status: beta (was alpha). openalexAPI is now on the openalexPro r-universe: <code>install.packages("openalexAPI", repos = c("https://openalexpro.r-universe.dev", "https://cloud.r-project.org"))</code>.</p></li>
+<li><p>New route <code>GET /links</code>: the corpus’s link table (<code>links/</code> next to the corpus, STANDARD.md §7), shaped like OpenAlex’s <code>/links</code>. Records come as stored, so all link types and relations of the source are served (e.g. every related identifier of an openalexImportZenodo corpus, also those without an OpenAlex link type) with their extra columns. Filters <code>origin</code>, <code>target</code> (any ID or DOI form), <code>link_type</code> (short or URL), <code>relation</code>, <code>origin_in_corpus</code>, <code>target_in_corpus</code>, with <code>|</code>, <code>!</code> and <code>null</code>; parsed locally. No work needs to be named; <code>group_by</code> on <code>link_type</code>, <code>relation</code> and the <code>*_in_corpus</code> flags; <code>sort</code>, <code>select</code>, paging. <code>/corpus</code> reports the number of links. Cached databases are rebuilt once.</p></li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.5" id="openalexapi-015">openalexAPI 0.1.5<a class="anchor" aria-label="anchor" href="#openalexapi-015"></a></h2>
 <ul><li>The Hive partition keys of the corpus folders (<code>query=a/</code>, <code>year=2020/</code>, any key at any depth, also mixed in one corpus) are now kept per work, with all values of a work that is in several partitions, and <code>/corpus</code> lists them with the number of works per value. They are not served as fields of the works. Follows the ecosystem standard (STANDARD.md L5a, L5c; <a href="https://github.com/openalexPro/openalexAPI/issues/12" class="external-link">#12</a>). Cached databases are rebuilt once.</li>

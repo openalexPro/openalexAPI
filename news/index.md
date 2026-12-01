@@ -1,5 +1,23 @@
 # Changelog
 
+## openalexAPI 0.1.6
+
+- Status: beta (was alpha). openalexAPI is now on the openalexPro
+  r-universe:
+  `install.packages("openalexAPI", repos = c("https://openalexpro.r-universe.dev", "https://cloud.r-project.org"))`.
+
+- New route `GET /links`: the corpus’s link table (`links/` next to the
+  corpus, STANDARD.md §7), shaped like OpenAlex’s `/links`. Records come
+  as stored, so all link types and relations of the source are served
+  (e.g. every related identifier of an openalexImportZenodo corpus, also
+  those without an OpenAlex link type) with their extra columns. Filters
+  `origin`, `target` (any ID or DOI form), `link_type` (short or URL),
+  `relation`, `origin_in_corpus`, `target_in_corpus`, with `|`, `!` and
+  `null`; parsed locally. No work needs to be named; `group_by` on
+  `link_type`, `relation` and the `*_in_corpus` flags; `sort`, `select`,
+  paging. `/corpus` reports the number of links. Cached databases are
+  rebuilt once.
+
 ## openalexAPI 0.1.5
 
 - The Hive partition keys of the corpus folders (`query=a/`,

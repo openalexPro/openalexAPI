@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="index.html">openalexAPI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.6</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -31,7 +31,7 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>CLAUDE.md</h1>
-      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/v0.1.5/CLAUDE.md" class="external-link"><code>CLAUDE.md</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/main/CLAUDE.md" class="external-link"><code>CLAUDE.md</code></a></small>
     </div>
 
 <div id="claudemd" class="section level1">
@@ -64,6 +64,9 @@ OQO --&gt; oqo_to_sql() (registry) --&gt; .api_execute() / .api_execute_groups()
 <td>records and grouped responses, paging, sample, single works</td>
 </tr><tr><td><code>R/translate.R</code></td>
 <td>OpenAlex <code>/query</code> calls (httr2), cache</td>
+</tr><tr><td><code>R/links.R</code></td>
+<td>
+<code>/links</code>: local filter parser (no OpenAlex translation), records and groups</td>
 </tr><tr><td><code>R/routes.R</code></td>
 <td>plumber2 app, <code><a href="reference/serve_corpus.html">serve_corpus()</a></code>, the page (<code>/app</code>, <code>/assets/</code>)</td>
 </tr><tr><td><code>inst/www/</code></td>
@@ -87,6 +90,8 @@ OQO --&gt; oqo_to_sql() (registry) --&gt; .api_execute() / .api_execute_groups()
 <strong>IDs match in any form</strong>: <code>id_key()</code> / <code>doi_key()</code> SQL macros (R twins <code>.api_id_key()</code>, <code>.api_doi_key()</code>), applied to both sides; no assumption about the letter prefix (<code>wZ…</code> IDs).</li>
 <li>
 <strong>The corpus</strong>: all <code>*.parquet</code> below the folder, works files only (<code>id</code> + <code>title</code>/ <code>display_name</code>), <code>union_by_name</code>, <code>hive_partitioning = false</code>, deduplicated on <code>id_key(id)</code>. Partition keys (any <code>key=value</code> folder, any depth) are parsed from the paths into <code>oaapi_partitions MAP(VARCHAR, VARCHAR[])</code> with all values of a work (STANDARD.md L5a/L5c; DuckDB’s own <code>hive_partitioning</code> refuses mixed keys or depths), listed by <code>/corpus</code>. Extra columns are served as they are. Not served: <code>.api_not_served</code> (<code>page</code>, <code>citation</code>, <code>abstract</code>, <code>relevance_score</code>) and <code>oaapi_*</code>. <code>abstract_inverted_index</code> is rebuilt for JSONL-path corpora (round-trips exactly). Filter columns whose type differs between files are cast back (<code>.api_column_types</code>). The snapshot’s <code>abstract_inverted_index</code> is a JSON string: cast to <code>MAP(VARCHAR, BIGINT[])</code> via JSON; records with repeated keys (~0.6 %) fail that cast and are merged by <code>.api_merge_duplicate_keys()</code> (<code>json_each</code>).</li>
+<li>
+<strong>Links</strong>: <code>links/</code> next to the corpus (STANDARD.md §7) -&gt; table <code>links</code> (DISTINCT over partitions; missing K1 columns added as NULL; empty table when there is none), ends matched by <code>link_key()</code> (DOI -&gt; <code>doi:&lt;doi_key&gt;</code>, OpenAlex URL or bare ID -&gt; <code>id_key</code>, else as stored, e.g. <code>zenodo:123</code>). Its files are part of the cache key. OpenAlex’s <code>/query</code> does not translate <code>/links</code>, so <code>.api_links_where()</code> parses <code>key:value</code> itself.</li>
 <li>
 <strong><code>.api_build_version</code></strong> is part of the cache key: <strong>bump it whenever <code>.api_build()</code> (or anything it creates) changes</strong>, or users keep a stale cache.</li>
 <li>
@@ -140,7 +145,7 @@ OQO --&gt; oqo_to_sql() (registry) --&gt; .api_execute() / .api_execute_groups()
 <h2 id="branching">Branching<a class="anchor" aria-label="anchor" href="#branching"></a></h2>
 <ul><li>
 <code>claude/&lt;description&gt;</code> branches from <code>dev</code>; merge into <code>dev</code>; <code>main</code> gets release commits only.</li>
-<li>Public since 0.1.0 (alpha); archived on Zenodo, concept DOI 10.5281/zenodo.24514237 (cite that one). Not on the openalexPro r-universe (it is not in the r-universe registry; add it there only when it leaves alpha); installed from GitHub. Listed on the org landing page (openalexpro.github.io) and org profile (dot-github) as Alpha.</li>
+<li>Public since 0.1.0 (alpha), beta and on the openalexPro r-universe (from <code>main</code>) since 0.1.6; archived on Zenodo, concept DOI 10.5281/zenodo.24514237 (cite that one). Listed on the org landing page (openalexpro.github.io) and org profile (dot-github) as Beta.</li>
 <li>Stacked PRs, merge in order: #1 filters, #2 group_by, #3 search, #4 page, #5 docs, #6 performance, #7 more filters (lineage, funders, affiliation/author search, proximity, …).</li>
 </ul></div>
 <div class="section level2">

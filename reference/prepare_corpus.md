@@ -48,3 +48,7 @@ The corpus can come from
 (keeps `abstract_inverted_index` and adds `abstract`), from the JSONL
 path (only `abstract`), from a snapshot extraction, or from any source
 with the OpenAlex works schema.
+
+The link table of the ecosystem standard, `links/` next to `corpus` (all
+`*.parquet` below it), is read into a second table and served by
+`/links`. Without it, `/links` has no rows.

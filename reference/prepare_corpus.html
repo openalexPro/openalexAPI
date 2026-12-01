@@ -23,7 +23,7 @@ earlier states of the same corpus in cache_dir are deleted."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">openalexAPI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.6</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -47,7 +47,7 @@ earlier states of the same corpus in cache_dir are deleted."></head><body>
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Prepare a Parquet corpus for serving</h1>
-      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/v0.1.5/R/corpus.R" class="external-link"><code>R/corpus.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/main/R/corpus.R" class="external-link"><code>R/corpus.R</code></a></small>
       <div class="d-none name"><code>prepare_corpus.Rd</code></div>
     </div>
 
@@ -101,6 +101,9 @@ so the database stays with the corpus it was built from.</p></dd>
 <code>abstract_inverted_index</code> and adds <code>abstract</code>), from the JSONL path (only
 <code>abstract</code>), from a snapshot extraction, or from any source with the
 OpenAlex works schema.</p>
+<p>The link table of the ecosystem standard, <code>links/</code> next to <code>corpus</code> (all
+<code>*.parquet</code> below it), is read into a second table and served by <code>/links</code>.
+Without it, <code>/links</code> has no rows.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

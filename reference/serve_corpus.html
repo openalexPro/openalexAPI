@@ -11,7 +11,7 @@ and the download functions of openalexPro work against it unchanged:"></head><bo
 
     <a class="navbar-brand me-2" href="../index.html">openalexAPI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.6</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -35,7 +35,7 @@ and the download functions of openalexPro work against it unchanged:"></head><bo
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Serve a corpus as an OpenAlex-compatible API</h1>
-      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/v0.1.5/R/routes.R" class="external-link"><code>R/routes.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/main/R/routes.R" class="external-link"><code>R/routes.R</code></a></small>
       <div class="d-none name"><code>serve_corpus.Rd</code></div>
     </div>
 
@@ -102,6 +102,14 @@ value as the group <code>unknown</code>)</p></li>
 <li><p><code>GET /works/{id}</code> (any ID form, or a DOI)</p></li>
 <li><p><code>GET /?oql=...</code> and <code>GET /?oqo=...</code>, <code>POST /</code> with <code>oqo</code> or <code>oql</code> and the
 view parameters <code>select</code>, <code>sort</code>, <code>per_page</code>, <code>page</code>, <code>cursor</code></p></li>
+<li><p><code>GET /links?filter=...</code>: the corpus's link table (<code>links/</code> next to
+<code>corpus</code>), shaped like OpenAlex's <code>/links</code>. Filters <code>origin</code>, <code>target</code>
+(any ID form, or a DOI), <code>link_type</code> (<code>part</code> or the full URL),
+<code>relation</code>, <code>origin_in_corpus</code>, <code>target_in_corpus</code>; <code>|</code> for any of
+several values, <code>!</code> to negate, <code>null</code> for missing. Unlike OpenAlex, no
+work needs to be named, and <code>group_by</code> takes <code>link_type</code>, <code>relation</code> or
+the <code>*_in_corpus</code> flags. Records are returned as stored, with all their
+columns (e.g. <code>relation</code>, which OpenAlex does not return)</p></li>
 <li><p><code>POST /query</code>: forwarded to OpenAlex (translation)</p></li>
 <li><p><code>GET /corpus</code>: what is served (filters, group_by columns) and the
 partition keys of the corpus folders with the number of works per value</p></li>
