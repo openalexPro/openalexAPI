@@ -5,6 +5,7 @@
 
 <!-- badges: start -->
 
+[![r-universe](https://openalexpro.r-universe.dev/badges/openalexAPI)](https://openalexpro.r-universe.dev/openalexAPI)
 [![Status:
 beta](https://img.shields.io/badge/status-beta-orange.svg)](https://github.com/openalexPro/openalexAPI)
 [![main](https://img.shields.io/github/r-package/v/openalexPro/openalexAPI/main?label=main)](https://github.com/openalexPro/openalexAPI/tree/main)
@@ -21,8 +22,7 @@ MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.or
 
 > **Beta.** openalexAPI works and is tested, and its functions and
 > routes are settled; details of arguments and responses may still
-> change between versions. It is not on the openalexPro r-universe yet;
-> install it from GitHub.
+> change between versions.
 
 **openalexAPI** serves a local Parquet corpus of OpenAlex works through
 a web API that answers like the [OpenAlex
@@ -46,22 +46,21 @@ It is meant for **project-sized corpora**, not the whole snapshot.
 
 ## Installation
 
-openalexAPI is not on the openalexPro r-universe yet. Install it from
-GitHub; its dependencies come along. openalexPro, to download from the
-server in R, is installed separately
-(`pak::pak("openalexPro/openalexPro")`):
+From the openalexPro r-universe, with its dependencies. openalexPro, to
+download from the server in R, is installed the same way:
+
+``` r
+install.packages(
+  "openalexAPI",
+  repos = c("https://openalexpro.r-universe.dev", "https://cloud.r-project.org")
+)
+```
+
+The development version from GitHub:
 
 ``` r
 # install.packages("pak")
-pak::pak("openalexPro/openalexAPI")       # main: the current beta version
-pak::pak("openalexPro/openalexAPI@dev")   # dev: the newest changes
-```
-
-Or with remotes:
-
-``` r
-# install.packages("remotes")
-remotes::install_github("openalexPro/openalexAPI")
+pak::pak("openalexPro/openalexAPI@dev")
 ```
 
 ## Quick start

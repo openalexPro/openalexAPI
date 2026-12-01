@@ -1,6 +1,7 @@
-# openalexAPI (development version)
+# openalexAPI 0.1.6
 
-- Status: beta (was alpha).
+- Status: beta (was alpha). openalexAPI is now on the openalexPro r-universe:
+  `install.packages("openalexAPI", repos = c("https://openalexpro.r-universe.dev", "https://cloud.r-project.org"))`.
 
 - New route `GET /links`: the corpus's link table (`links/` next to the
   corpus, STANDARD.md §7), shaped like OpenAlex's `/links`. Records come as
