@@ -10,6 +10,14 @@
 #' * `GET /works/{id}` (any ID form, or a DOI)
 #' * `GET /?oql=...` and `GET /?oqo=...`, `POST /` with `oqo` or `oql` and the
 #'   view parameters `select`, `sort`, `per_page`, `page`, `cursor`
+#' * `GET /links?filter=...`: the corpus's link table (`links/` next to
+#'   `corpus`), shaped like OpenAlex's `/links`. Filters `origin`, `target`
+#'   (any ID form, or a DOI), `link_type` (`part` or the full URL),
+#'   `relation`, `origin_in_corpus`, `target_in_corpus`; `|` for any of
+#'   several values, `!` to negate, `null` for missing. Unlike OpenAlex, no
+#'   work needs to be named, and `group_by` takes `link_type`, `relation` or
+#'   the `*_in_corpus` flags. Records are returned as stored, with all their
+#'   columns (e.g. `relation`, which OpenAlex does not return)
 #' * `POST /query`: forwarded to OpenAlex (translation)
 #' * `GET /corpus`: what is served (filters, group_by columns) and the
 #'   partition keys of the corpus folders with the number of works per value
@@ -80,6 +88,8 @@ serve_corpus <- function(
   columns <- DBI::dbGetQuery(con, "DESCRIBE works")$column_name
   ctx <- list(
     con = con, db = db, columns = columns, served = .api_served_columns(con),
+    links_served = grep("^oaapi_", DBI::dbGetQuery(con, "DESCRIBE links")$column_name,
+                        value = TRUE, invert = TRUE),
     root = root, api_key = api_key,
     corpus = DBI::dbGetQuery(con, "SELECT corpus FROM oaapi_meta")$corpus
   )
@@ -160,6 +170,9 @@ serve_corpus <- function(
       id <- utils::URLdecode(sub("^/works/", "", request$path))
       json_ok(response, .api_single(ctx, id, query_of(request)$select))
     }), serializers = raw) |>
+    plumber2::api_get("/links", guard(function(request, response, ...) {
+      json_ok(response, .api_links(ctx, query_of(request)))
+    }), serializers = raw) |>
     plumber2::api_get("/corpus", guard(function(request, response, ...) {
       reg <- .api_registry_works()
       ok <- vapply(reg, function(e) all(e$need %in% ctx$columns), TRUE)
@@ -167,6 +180,7 @@ serve_corpus <- function(
         corpus = ctx$corpus,
         works = DBI::dbGetQuery(ctx$con, "SELECT count(*) AS n FROM works")$n,
         columns = ctx$served,
+        links = DBI::dbGetQuery(ctx$con, "SELECT count(*) AS n FROM links")$n,
         partitions = .api_partitions(ctx$con),
         filters = sort(names(reg)[ok]),
         filters_unavailable = sort(names(reg)[!ok]),

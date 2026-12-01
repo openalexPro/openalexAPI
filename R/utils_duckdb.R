@@ -72,6 +72,15 @@
     "lower(regexp_replace(CAST(x AS VARCHAR),",
     "'^(https?://(dx\\.)?doi\\.org/|doi:)', '', 'i'))"
   ))
+  # a link end (K4): a DOI, an OpenAlex or bare ID, or anything else as is
+  DBI::dbExecute(con, paste(
+    "CREATE OR REPLACE TEMP MACRO link_key(x) AS CASE",
+    "WHEN regexp_matches(CAST(x AS VARCHAR), '^(https?://(dx\\.)?doi\\.org/|doi:|10\\.)', 'i')",
+    "THEN 'doi:' || doi_key(x)",
+    "WHEN regexp_matches(CAST(x AS VARCHAR), '^https?://openalex\\.org/', 'i')",
+    "  OR NOT regexp_matches(CAST(x AS VARCHAR), '[:/]') THEN id_key(x)",
+    "ELSE CAST(x AS VARCHAR) END"
+  ))
   invisible(con)
 }
 
@@ -89,4 +98,14 @@
     as.character(x),
     ignore.case = TRUE
   ))
+}
+
+#' @keywords internal
+#' @noRd
+.api_link_key <- function(x) {
+  x <- as.character(x)
+  ifelse(grepl("^(https?://(dx\\.)?doi\\.org/|doi:|10\\.)", x, ignore.case = TRUE),
+         paste0("doi:", .api_doi_key(x)),
+         ifelse(grepl("^https?://openalex\\.org/", x, ignore.case = TRUE) | !grepl("[:/]", x),
+                .api_id_key(x), x))
 }

@@ -30,6 +30,7 @@ OQO --> oqo_to_sql() (registry) --> .api_execute() / .api_execute_groups() --> J
 | `R/oqo_to_sql.R` | tree walk: AND/OR/negation, NULL-safe leaves, sort, group spec, relevance score |
 | `R/execute.R` | records and grouped responses, paging, sample, single works |
 | `R/translate.R` | OpenAlex `/query` calls (httr2), cache |
+| `R/links.R` | `/links`: local filter parser (no OpenAlex translation), records and groups |
 | `R/routes.R` | plumber2 app, `serve_corpus()`, the page (`/app`, `/assets/`) |
 | `inst/www/` | page: `index.html` (template, `{{v}}` = asset stamp), `query.js` (pure, tested), `app.js` (DOM) |
 | `inst/extdata/oqo_translations.*` | recorded `/query` survey (see `tools/`) |
@@ -69,6 +70,11 @@ OQO --> oqo_to_sql() (registry) --> .api_execute() / .api_execute_groups() --> J
   cast back (`.api_column_types`). The snapshot's `abstract_inverted_index` is a JSON string: cast to
   `MAP(VARCHAR, BIGINT[])` via JSON; records with repeated keys (~0.6 %) fail that cast and are
   merged by `.api_merge_duplicate_keys()` (`json_each`).
+- **Links**: `links/` next to the corpus (STANDARD.md §7) -> table `links` (DISTINCT over
+  partitions; missing K1 columns added as NULL; empty table when there is none), ends matched by
+  `link_key()` (DOI -> `doi:<doi_key>`, OpenAlex URL or bare ID -> `id_key`, else as stored,
+  e.g. `zenodo:123`). Its files are part of the cache key. OpenAlex's `/query` does not
+  translate `/links`, so `.api_links_where()` parses `key:value` itself.
 - **`.api_build_version`** is part of the cache key: **bump it whenever `.api_build()` (or
   anything it creates) changes**, or users keep a stale cache.
 - **Search**: two FTS tables (`oaapi_docs_stem` Porter + English stop words, `oaapi_docs_exact`
@@ -150,9 +156,9 @@ delete `README.html`.
 ## Branching
 
 - `claude/<description>` branches from `dev`; merge into `dev`; `main` gets release commits only.
-- Public since 0.1.0 (alpha); archived on Zenodo, concept DOI 10.5281/zenodo.24514237 (cite that one). Not on the openalexPro r-universe (it is not in the r-universe
-  registry; add it there only when it leaves alpha); installed from GitHub. Listed on the org
-  landing page (openalexpro.github.io) and org profile (dot-github) as Alpha.
+- Public since 0.1.0 (alpha), beta and on the openalexPro r-universe (from `main`) since 0.1.6;
+  archived on Zenodo, concept DOI 10.5281/zenodo.24514237 (cite that one). Listed on the org
+  landing page (openalexpro.github.io) and org profile (dot-github) as Beta.
 - Stacked PRs, merge in order: #1 filters, #2 group_by, #3 search, #4 page, #5 docs,
   #6 performance, #7 more filters (lineage, funders, affiliation/author search, proximity, ...).
 
