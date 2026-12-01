@@ -156,9 +156,9 @@ delete `README.html`.
 ## Branching
 
 - `claude/<description>` branches from `dev`; merge into `dev`; `main` gets release commits only.
-- Public since 0.1.0 (alpha); archived on Zenodo, concept DOI 10.5281/zenodo.24514237 (cite that one). Not on the openalexPro r-universe (it is not in the r-universe
-  registry; add it there only when it leaves alpha); installed from GitHub. Listed on the org
-  landing page (openalexpro.github.io) and org profile (dot-github) as Alpha.
+- Public since 0.1.0 (alpha), beta since 0.1.5.9000; archived on Zenodo, concept DOI 10.5281/zenodo.24514237 (cite that one). Not on the openalexPro r-universe (it is not in the r-universe
+  registry; still not added at beta: only when the user decides); installed from GitHub. Listed on the org
+  landing page (openalexpro.github.io) and org profile (dot-github) as Beta.
 - Stacked PRs, merge in order: #1 filters, #2 group_by, #3 search, #4 page, #5 docs,
   #6 performance, #7 more filters (lineage, funders, affiliation/author search, proximity, ...).
 

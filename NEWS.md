@@ -1,5 +1,7 @@
 # openalexAPI (development version)
 
+- Status: beta (was alpha).
+
 - New route `GET /links`: the corpus's link table (`links/` next to the
   corpus, STANDARD.md §7), shaped like OpenAlex's `/links`. Records come as
   stored, so all link types and relations of the source are served (e.g.
