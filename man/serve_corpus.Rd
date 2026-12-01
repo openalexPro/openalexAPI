@@ -46,6 +46,14 @@ value as the group \code{unknown})
 \item \code{GET /works/{id}} (any ID form, or a DOI)
 \item \code{GET /?oql=...} and \code{GET /?oqo=...}, \verb{POST /} with \code{oqo} or \code{oql} and the
 view parameters \code{select}, \code{sort}, \code{per_page}, \code{page}, \code{cursor}
+\item \code{GET /links?filter=...}: the corpus's link table (\verb{links/} next to
+\code{corpus}), shaped like OpenAlex's \verb{/links}. Filters \code{origin}, \code{target}
+(any ID form, or a DOI), \code{link_type} (\code{part} or the full URL),
+\code{relation}, \code{origin_in_corpus}, \code{target_in_corpus}; \code{|} for any of
+several values, \code{!} to negate, \code{null} for missing. Unlike OpenAlex, no
+work needs to be named, and \code{group_by} takes \code{link_type}, \code{relation} or
+the \verb{*_in_corpus} flags. Records are returned as stored, with all their
+columns (e.g. \code{relation}, which OpenAlex does not return)
 \item \code{POST /query}: forwarded to OpenAlex (translation)
 \item \code{GET /corpus}: what is served (filters, group_by columns) and the
 partition keys of the corpus folders with the number of works per value

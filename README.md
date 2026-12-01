@@ -121,6 +121,11 @@ without network access.
   phrases must appear in order, proximity (`"a"~N~"b"`, `"a b"~N`)
   works, and wildcards work with `.exact`. Results are ranked by
   `relevance_score` (BM25).
+- **`/links`** serves the corpus’s link table (`links/` next to the
+  corpus), shaped like OpenAlex’s `/links`, with all link types and
+  relations the source wrote (e.g. every related identifier of a Zenodo
+  corpus), filters on `origin`, `target`, `link_type`, `relation`, and
+  `group_by`.
 - **Records** are returned as stored, including fields that are not
   OpenAlex’s. You can use `select`, `sort`, `per_page`, `page`, `cursor`
   and `sample`/`seed`, and look up single works by ID or DOI.
@@ -132,6 +137,9 @@ without network access.
   text. The stemmer folds more word forms than OpenAlex’s, so stemmed
   counts can be higher. Proximity allows up to N words between the
   terms, an approximation of OpenAlex’s.
+- **Links** are those of the corpus’s link table. A corpus from
+  openalexPro has none (its citations are in `referenced_works`), so
+  `/links` is empty there.
 - **Display names:** countries, languages and licenses use the code as
   the display name in `group_by` results (“AU” rather than “Australia”).
 - **Unsupported features** get a clear HTTP 400 that names them:
