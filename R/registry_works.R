@@ -101,7 +101,7 @@
 .reg_id <- function(expr, need) {
   list(need = need, sort = NULL, missing = paste(expr, "IS NULL"), cond = function(op, v, con, column) {
     .api_op(op, column, "is")
-    paste0("id_key(", expr, ") = ", DBI::dbQuoteLiteral(con, .api_id_key(v)))
+    paste0("id_key(", expr, ") = ", DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_id_key(v)))
   })
 }
 
@@ -110,7 +110,7 @@
   list(need = need, sort = NULL, missing = .reg_empty(expr), cond = function(op, v, con, column) {
     .api_op(op, column, "is")
     paste0("list_contains(list_transform(", expr, ", lambda x: id_key(x)), ",
-           DBI::dbQuoteLiteral(con, .api_id_key(v)), ")")
+           DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_id_key(v)), ")")
   })
 }
 
@@ -202,20 +202,20 @@
     "ids.pmcid" = .reg_id("ids.pmcid", "ids"),
     "doi" = list(need = "doi", sort = NULL, missing = "oaapi_doi IS NULL", cond = function(op, v, con, column) {
       .api_op(op, column, "is")
-      paste0("oaapi_doi = ", DBI::dbQuoteLiteral(con, .api_doi_key(v)))
+      paste0("oaapi_doi = ", DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_normalize_doi(v)))
     }),
     # `cites:` -- works of the corpus whose references contain the ID
     "referenced_works" = list(need = "referenced_works", sort = NULL,
       missing = .reg_empty("oaapi_refs"), cond = function(op, v, con, column) {
         .api_op(op, column, "is")
-        paste0("list_contains(oaapi_refs, ", DBI::dbQuoteLiteral(con, .api_id_key(v)), ")")
+        paste0("list_contains(oaapi_refs, ", DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_id_key(v)), ")")
       }),
     # works the given work cites, as far as they are in the corpus
     "cited_by" = list(need = "referenced_works", sort = NULL,
       cond = function(op, v, con, column) {
         .api_op(op, column, "is")
         paste0("oaapi_id IN (SELECT unnest(oaapi_refs) FROM works WHERE oaapi_id = ",
-               DBI::dbQuoteLiteral(con, .api_id_key(v)), ")")
+               DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_id_key(v)), ")")
       })
   ) |> c(.api_search_entries())
 }

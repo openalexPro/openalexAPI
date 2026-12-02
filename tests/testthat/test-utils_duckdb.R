@@ -1,10 +1,10 @@
 test_that("id_key normalises every id form, in SQL and in R, identically", {
   ids <- c(
     "https://openalex.org/W123", "W123", "w123",
-    "https://openalex.org/authors/A5023888391", "ABC42", "wZ7"
+    "https://openalex.org/authors/A5023888391", "ABC42", "wZ7", "openalex:W9"
   )
-  want <- c("W123", "W123", "W123", "A5023888391", "ABC42", "WZ7")
-  expect_identical(openalexAPI:::.api_id_key(ids), want)
+  want <- c("W123", "W123", "W123", "A5023888391", "ABC42", "WZ7", "W9")
+  expect_identical(openalexEcosystemCore::eco_id_key(ids), want)
 
   con <- openalexAPI:::.api_con()
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
@@ -18,7 +18,7 @@ test_that("doi_key normalises DOI forms, in SQL and in R, identically", {
     "https://doi.org/10.1/ABC", "http://dx.doi.org/10.1/abc",
     "doi:10.1/Abc", "10.1/abc"
   )
-  expect_identical(openalexAPI:::.api_doi_key(dois), rep("10.1/abc", 4))
+  expect_identical(openalexEcosystemCore::eco_normalize_doi(dois), rep("10.1/abc", 4))
 
   con <- openalexAPI:::.api_con()
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)

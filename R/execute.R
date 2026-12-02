@@ -202,9 +202,9 @@
   q <- DBI::dbQuoteIdentifier(con, .api_select(select, ctx$served))
   is_doi <- grepl("^(doi:|https?://(dx\\.)?doi\\.org/|10\\.)", id, ignore.case = TRUE)
   where <- if (is_doi) {
-    paste("oaapi_doi =", DBI::dbQuoteLiteral(con, .api_doi_key(id)))
+    paste("oaapi_doi =", DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_normalize_doi(id)))
   } else {
-    paste("oaapi_id =", DBI::dbQuoteLiteral(con, .api_id_key(id)))
+    paste("oaapi_id =", DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_id_key(id)))
   }
   j <- .api_get(con, paste0(
     "SELECT to_json(struct_pack(", paste0(q, " := ", q, collapse = ", "), "))::VARCHAR AS j ",

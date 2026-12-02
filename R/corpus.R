@@ -72,7 +72,7 @@ prepare_corpus <- function(
 #' a version with another layout is rebuilt. Bump it when `.api_build()` changes.
 #' @keywords internal
 #' @noRd
-.api_build_version <- "8"
+.api_build_version <- "9"
 
 #' Columns added by openalexPro or a query, not OpenAlex fields: never served
 #' @keywords internal
@@ -86,7 +86,7 @@ prepare_corpus <- function(
   wf <- .api_works_files(con, files)
   files <- wf$files
   src <- paste0(
-    "read_parquet(", .api_sql_list(con, files),
+    "read_parquet(", openalexEcosystemCore::eco_sql_list(files, paths = TRUE),
     ", union_by_name = true, hive_partitioning = false)"
   )
   desc <- DBI::dbGetQuery(con, paste("DESCRIBE SELECT * FROM", src))
@@ -160,13 +160,6 @@ prepare_corpus <- function(
              full.names = TRUE)
 }
 
-#' Columns every link table has (STANDARD.md K1)
-#' @keywords internal
-#' @noRd
-.api_links_columns <- c(origin = "VARCHAR", target = "VARCHAR", link_type = "VARCHAR",
-                        relation = "VARCHAR", origin_in_corpus = "BOOLEAN",
-                        target_in_corpus = "BOOLEAN")
-
 #' Build the `links` table: all link rows (repeats across partitions removed),
 #' plus `oaapi_origin` / `oaapi_target` for matching ends in any form
 #'
@@ -175,15 +168,16 @@ prepare_corpus <- function(
 #' @keywords internal
 #' @noRd
 .api_build_links <- function(con, files) {
-  std <- paste0("NULL::", .api_links_columns, " AS ", names(.api_links_columns))
+  cols_std <- openalexEcosystemCore::standard_link_columns()
+  std <- paste0("NULL::", cols_std, " AS ", names(cols_std))
   if (!length(files)) {
     DBI::dbExecute(con, paste("CREATE TABLE links AS SELECT", paste(std, collapse = ", "),
                               "WHERE false"))
   } else {
-    src <- paste0("read_parquet(", .api_sql_list(con, files),
+    src <- paste0("read_parquet(", openalexEcosystemCore::eco_sql_list(files, paths = TRUE),
                   ", union_by_name = true, hive_partitioning = false)")
     cols <- DBI::dbGetQuery(con, paste("DESCRIBE SELECT * FROM", src))$column_name
-    add <- std[!names(.api_links_columns) %in% cols]
+    add <- std[!names(cols_std) %in% cols]
     DBI::dbExecute(con, paste0(
       "CREATE TABLE links AS SELECT DISTINCT *", if (length(add)) paste0(", ", add, collapse = ""),
       " FROM ", src
@@ -234,7 +228,7 @@ prepare_corpus <- function(
     "UPDATE works SET oaapi_partitions = p.m FROM (",
     "  SELECT i, map_from_entries(list({key: key, value: v} ORDER BY key)) AS m FROM (",
     "    SELECT id_key(f.id) AS i, pk.key, list(DISTINCT pk.value ORDER BY pk.value) AS v",
-    "    FROM read_parquet(", .api_sql_list(con, unique(pk$file)),
+    "    FROM read_parquet(", openalexEcosystemCore::eco_sql_list(unique(pk$file), paths = TRUE),
     "      , union_by_name = true, hive_partitioning = false, filename = 'oaapi_file') f",
     "    JOIN oaapi_pk pk ON pk.file = f.oaapi_file WHERE f.id IS NOT NULL",
     "    GROUP BY ALL) GROUP BY i",
@@ -486,11 +480,4 @@ prepare_corpus <- function(
   on.exit(unlink(f))
   writeLines(x, f, useBytes = TRUE)
   unname(tools::md5sum(f))
-}
-
-#' A SQL list literal of strings: `['a', 'b']`
-#' @keywords internal
-#' @noRd
-.api_sql_list <- function(con, x) {
-  paste0("[", paste(DBI::dbQuoteLiteral(con, x), collapse = ", "), "]")
 }

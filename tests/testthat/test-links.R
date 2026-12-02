@@ -110,20 +110,21 @@ test_that("a corpus without a link table serves an empty one", {
   r <- links_get(ctx)
   expect_equal(r$meta$count, 0)
   expect_length(r$results, 0)
-  expect_true(all(names(openalexAPI:::.api_links_columns) %in% ctx$links_served))
+  expect_true(all(names(openalexEcosystemCore::standard_link_columns()) %in% ctx$links_served))
 })
 
 test_that("link_key() in SQL and R agree", {
   con <- openalexAPI:::.api_con()
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
   x <- c("https://openalex.org/W12", "w12", "https://doi.org/10.1/AB", "doi:10.1/ab", "10.1/Ab",
-         "isbn:978", "https://example.org/x", "zenodo:5")
+         "isbn:978", "https://example.org/x", "zenodo:5", "openalex:w12")
   sql <- DBI::dbGetQuery(con, paste0(
-    "SELECT link_key(x) AS k FROM (SELECT unnest(", openalexAPI:::.api_sql_list(con, x),
-    ") AS x, generate_subscripts(", openalexAPI:::.api_sql_list(con, x), ", 1) AS i) ORDER BY i"
+    "SELECT link_key(x) AS k FROM (SELECT unnest(", openalexEcosystemCore::eco_sql_list(x),
+    ") AS x, generate_subscripts(", openalexEcosystemCore::eco_sql_list(x), ", 1) AS i) ORDER BY i"
   ))$k
   expect_equal(sql, openalexAPI:::.api_link_key(x))
   expect_equal(sql[1:5], c("W12", "W12", "doi:10.1/ab", "doi:10.1/ab", "doi:10.1/ab"))
+  expect_equal(sql[9], "W12")
 })
 
 test_that("GET /links and /corpus over HTTP", {
