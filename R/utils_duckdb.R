@@ -3,14 +3,6 @@
 # Follows openalexPro's `.pro_duckdb()` / `.pro_con()` (openalexPro/R/utils_duckdb.R),
 # copied rather than called via `:::`.
 
-#' Default operator
-#'
-#' Base R only gained `%||%` in 4.4.
-#'
-#' @keywords internal
-#' @noRd
-`%||%` <- function(x, y) if (is.null(x)) y else x
-
 #' DuckDB driver without the duckdb 2.0 storage-location message
 #'
 #' @keywords internal
