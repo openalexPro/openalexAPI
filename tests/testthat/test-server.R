@@ -115,7 +115,7 @@ test_that("openalexPro downloads from the server like from OpenAlex", {
     expect_length(pages, ceiling(length(want) / 10))
     got <- DBI::dbGetQuery(con, sprintf(
       "SELECT id, abstract FROM read_parquet('%s/parquet/**/*.parquet')", out))
-    expect_equal(sort(got$id), want, label = via)
+    expect_equal(sort(openalexEcosystemCore::eco_id_key(got$id)), sort(openalexEcosystemCore::eco_id_key(want)), label = via) # openalexPro writes bare ids (STANDARD I1)
     # openalexPro rebuilt the abstracts from the served inverted index
     expect_equal(sum(!is.na(got$abstract)), n_sql(con, sprintf(
       "oaapi_abstract IS NOT NULL AND list_contains(['%s'], id)",
@@ -284,7 +284,7 @@ test_that("openalexPro downloads search results from the server", {
     fetch(q, project_folder = out, via = via, progress = FALSE, verbose = FALSE)
     got <- DBI::dbGetQuery(con, sprintf(
       "SELECT id, relevance_score FROM read_parquet('%s/parquet/**/*.parquet')", out))
-    expect_equal(sort(got$id), want, label = via)
+    expect_equal(sort(openalexEcosystemCore::eco_id_key(got$id)), sort(openalexEcosystemCore::eco_id_key(want)), label = via) # openalexPro writes bare ids (STANDARD I1)
     expect_true(all(!is.na(got$relevance_score)), label = via)
   }
 })
