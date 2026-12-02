@@ -14,7 +14,8 @@
 # Run from the package root:  Rscript tools/live_parity.R
 # Costs: one download of Q (|Q| / 200 requests) plus one request per check;
 # with the default Q (a few hundred works) well under 100 requests. Uses
-# openalexPro::pro_api_key() if set, else OpenAlex's shared free budget.
+# openalexPro's API key (openalexEcosystemCore::eco_key()) if set, else
+# OpenAlex's shared free budget.
 # Writes: tools/live_parity.csv.
 #
 # Not run yet: written, not verified against OpenAlex.
@@ -49,7 +50,10 @@ group_dims <- c("type", "language", "open_access.oa_status", "authorships.countr
                 "citation_normalized_percentile.is_in_top_10_percent")
 
 oa <- "https://api.openalex.org"
-key <- tryCatch(openalexPro::pro_api_key(), error = function(e) NULL)
+key <- tryCatch({
+  loadNamespace("openalexPro") # registers its settings
+  openalexEcosystemCore::eco_key("openalexPro")
+}, error = function(e) NULL)
 get_json <- function(root, path) {
   req <- httr2::request(paste0(root, path)) |>
     httr2::req_error(is_error = function(resp) FALSE) |>
