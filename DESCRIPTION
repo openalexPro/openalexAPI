@@ -17,7 +17,7 @@ BugReports: https://github.com/openalexPro/openalexAPI/issues
 Additional_repositories: https://openalexpro.r-universe.dev
 Encoding: UTF-8
 Depends:
-    R (>= 4.1.0)
+    R (>= 4.5)
 Imports:
     DBI,
     duckdb,

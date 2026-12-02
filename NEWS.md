@@ -1,5 +1,7 @@
 # openalexAPI (development version)
 
+* Requires R >= 4.5, the ecosystem minimum (openalexPro/openalexPro_Ecosystem#8).
+
 # openalexAPI 0.1.6
 
 - Status: beta (was alpha). openalexAPI is now on the openalexPro r-universe:
