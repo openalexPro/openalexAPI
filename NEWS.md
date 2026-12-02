@@ -1,5 +1,7 @@
 # openalexAPI (development version)
 
+* Follows STANDARD 0.2 (openalexPro/openalexPro_Ecosystem#8): corpora may now carry bare OpenAlex IDs (`W…`); they are matched on the ID key as before, so URL (0.1) and bare (0.2) corpora both work. Answers keep OpenAlex URLs, as the OpenAlex API does.
+
 * Requires R >= 4.5, the ecosystem minimum (openalexPro/openalexPro_Ecosystem#8).
 
 # openalexAPI 0.1.6
