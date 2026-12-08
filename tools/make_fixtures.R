@@ -12,8 +12,12 @@ unlink(file.path(out, c("corpus_jq", "corpus_api")), recursive = TRUE)
 
 dir.create(file.path(out, "corpus_jq"), recursive = TRUE)
 file.copy(
-  list.files(file.path(eco, "openalexConvert/tests/fixtures/corpus"), full.names = TRUE),
-  file.path(out, "corpus_jq"), recursive = TRUE
+  list.files(
+    file.path(eco, "openalexConvert/tests/fixtures/corpus"),
+    full.names = TRUE
+  ),
+  file.path(out, "corpus_jq"),
+  recursive = TRUE
 )
 
 openalexPro::pro_request_parquet(

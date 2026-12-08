@@ -13,8 +13,10 @@
 .api_con <- function(dbdir = ":memory:", read_only = FALSE) {
   # preserve_order = TRUE keeps DuckDB's default; .api_build() switches it off
   con <- openalexEcosystemCore::eco_con(
-    preserve_order = TRUE, extensions = c("json", "fts"),
-    dbdir = dbdir, read_only = read_only
+    preserve_order = TRUE,
+    extensions = c("json", "fts"),
+    dbdir = dbdir,
+    read_only = read_only
   )
   .api_macros(con)
   con
@@ -33,24 +35,33 @@
 #' @keywords internal
 #' @noRd
 .api_macros <- function(con) {
-  DBI::dbExecute(con, paste(
-    "CREATE OR REPLACE TEMP MACRO id_key(x) AS",
-    "upper(regexp_replace(regexp_replace(CAST(x AS VARCHAR), '^openalex:', '', 'i'), '^.*/', ''))"
-  ))
-  DBI::dbExecute(con, paste(
-    "CREATE OR REPLACE TEMP MACRO doi_key(x) AS",
-    "lower(regexp_replace(CAST(x AS VARCHAR),",
-    "'^(https?://(dx\\.)?doi\\.org/|doi:)', '', 'i'))"
-  ))
+  DBI::dbExecute(
+    con,
+    paste(
+      "CREATE OR REPLACE TEMP MACRO id_key(x) AS",
+      "upper(regexp_replace(regexp_replace(CAST(x AS VARCHAR), '^openalex:', '', 'i'), '^.*/', ''))"
+    )
+  )
+  DBI::dbExecute(
+    con,
+    paste(
+      "CREATE OR REPLACE TEMP MACRO doi_key(x) AS",
+      "lower(regexp_replace(CAST(x AS VARCHAR),",
+      "'^(https?://(dx\\.)?doi\\.org/|doi:)', '', 'i'))"
+    )
+  )
   # a link end (K4): a DOI, an OpenAlex or bare ID, or anything else as is
-  DBI::dbExecute(con, paste(
-    "CREATE OR REPLACE TEMP MACRO link_key(x) AS CASE",
-    "WHEN regexp_matches(CAST(x AS VARCHAR), '^(https?://(dx\\.)?doi\\.org/|doi:|10\\.)', 'i')",
-    "THEN 'doi:' || doi_key(x)",
-    "WHEN regexp_matches(CAST(x AS VARCHAR), '^(https?://openalex\\.org/|openalex:)', 'i')",
-    "  OR NOT regexp_matches(CAST(x AS VARCHAR), '[:/]') THEN id_key(x)",
-    "ELSE CAST(x AS VARCHAR) END"
-  ))
+  DBI::dbExecute(
+    con,
+    paste(
+      "CREATE OR REPLACE TEMP MACRO link_key(x) AS CASE",
+      "WHEN regexp_matches(CAST(x AS VARCHAR), '^(https?://(dx\\.)?doi\\.org/|doi:|10\\.)', 'i')",
+      "THEN 'doi:' || doi_key(x)",
+      "WHEN regexp_matches(CAST(x AS VARCHAR), '^(https?://openalex\\.org/|openalex:)', 'i')",
+      "  OR NOT regexp_matches(CAST(x AS VARCHAR), '[:/]') THEN id_key(x)",
+      "ELSE CAST(x AS VARCHAR) END"
+    )
+  )
   invisible(con)
 }
 
@@ -59,8 +70,14 @@
 #' @noRd
 .api_link_key <- function(x) {
   x <- as.character(x)
-  ifelse(grepl("^(https?://(dx\\.)?doi\\.org/|doi:|10\\.)", x, ignore.case = TRUE),
-         paste0("doi:", openalexEcosystemCore::eco_normalize_doi(x)),
-         ifelse(grepl("^(https?://openalex\\.org/|openalex:)", x, ignore.case = TRUE) | !grepl("[:/]", x),
-                openalexEcosystemCore::eco_id_key(x), x))
+  ifelse(
+    grepl("^(https?://(dx\\.)?doi\\.org/|doi:|10\\.)", x, ignore.case = TRUE),
+    paste0("doi:", openalexEcosystemCore::eco_normalize_doi(x)),
+    ifelse(
+      grepl("^(https?://openalex\\.org/|openalex:)", x, ignore.case = TRUE) |
+        !grepl("[:/]", x),
+      openalexEcosystemCore::eco_id_key(x),
+      x
+    )
+  )
 }

@@ -8,7 +8,10 @@ if (identical(commandArgs(TRUE), "prepare")) {
 } else {
   # all interfaces inside the container: publish the port to 127.0.0.1 only
   suppressWarnings(openalexAPI::serve_corpus(
-    corpus, host = "0.0.0.0", port = as.integer(Sys.getenv("OAAPI_PORT")),
-    cache_dir = cache, api_key = if (nzchar(key)) key
+    corpus,
+    host = "0.0.0.0",
+    port = as.integer(Sys.getenv("OAAPI_PORT")),
+    cache_dir = cache,
+    api_key = if (nzchar(key)) key
   ))
 }

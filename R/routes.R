@@ -48,15 +48,32 @@ serve_corpus <- function(
   ...
 ) {
   if (!host %in% c("127.0.0.1", "localhost", "::1")) {
-    warning("`host = \"", host, "\"` makes the corpus reachable from the network.",
-            call. = FALSE)
+    warning(
+      "`host = \"",
+      host,
+      "\"` makes the corpus reachable from the network.",
+      call. = FALSE
+    )
   }
   db <- prepare_corpus(corpus, ...)
   app <- .api_app(db, api_key = api_key, root = root)
-  message("Serving ", corpus, "\n  Web page: ", .api_url(host, port),
-          "\n  API:      ", .api_url(host, port), "works")
-  plumber2::api_run(app, host = host, port = port, block = block,
-                    showcase = FALSE, silent = TRUE)
+  message(
+    "Serving ",
+    corpus,
+    "\n  Web page: ",
+    .api_url(host, port),
+    "\n  API:      ",
+    .api_url(host, port),
+    "works"
+  )
+  plumber2::api_run(
+    app,
+    host = host,
+    port = port,
+    block = block,
+    showcase = FALSE,
+    silent = TRUE
+  )
   invisible(app)
 }
 
@@ -65,8 +82,12 @@ serve_corpus <- function(
 #' @keywords internal
 #' @noRd
 .api_url <- function(host, port) {
-  if (host %in% c("0.0.0.0", "::")) host <- "127.0.0.1"
-  if (grepl(":", host, fixed = TRUE)) host <- paste0("[", host, "]")
+  if (host %in% c("0.0.0.0", "::")) {
+    host <- "127.0.0.1"
+  }
+  if (grepl(":", host, fixed = TRUE)) {
+    host <- paste0("[", host, "]")
+  }
   paste0("http://", host, ":", port, "/")
 }
 
@@ -87,10 +108,18 @@ serve_corpus <- function(
   con <- .api_open(db)
   columns <- DBI::dbGetQuery(con, "DESCRIBE works")$column_name
   ctx <- list(
-    con = con, db = db, columns = columns, served = .api_served_columns(con),
-    links_served = grep("^oaapi_", DBI::dbGetQuery(con, "DESCRIBE links")$column_name,
-                        value = TRUE, invert = TRUE),
-    root = root, api_key = api_key,
+    con = con,
+    db = db,
+    columns = columns,
+    served = .api_served_columns(con),
+    links_served = grep(
+      "^oaapi_",
+      DBI::dbGetQuery(con, "DESCRIBE links")$column_name,
+      value = TRUE,
+      invert = TRUE
+    ),
+    root = root,
+    api_key = api_key,
     corpus = DBI::dbGetQuery(con, "SELECT corpus FROM oaapi_meta")$corpus
   )
   raw <- list("application/json" = function(x) x)
@@ -105,16 +134,25 @@ serve_corpus <- function(
     function(request, response, ...) {
       tryCatch(fn(request, response, ...), error = function(e) {
         status <- if (inherits(e, "oaapi_error")) e$status else 500L
-        body <- if (inherits(e, "oaapi_error") && !is.null(e$body)) e$body else
-          .api_json(list(error = if (status >= 500L) "Internal error" else "Invalid query",
-                         message = conditionMessage(e)))
+        body <- if (inherits(e, "oaapi_error") && !is.null(e$body)) {
+          e$body
+        } else {
+          .api_json(list(
+            error = if (status >= 500L) "Internal error" else "Invalid query",
+            message = conditionMessage(e)
+          ))
+        }
         json_ok(response, body, status)
       })
     }
   }
   key_of <- function(request) {
     h <- request$get_header("authorization")
-    if (length(h) && grepl("^Bearer ", h)) sub("^Bearer ", "", h) else ctx$api_key
+    if (length(h) && grepl("^Bearer ", h)) {
+      sub("^Bearer ", "", h)
+    } else {
+      ctx$api_key
+    }
   }
   query_of <- function(request) {
     # form encoding: `+` is a space (a literal plus arrives as %2B)
@@ -124,16 +162,22 @@ serve_corpus <- function(
   }
   body_of <- function(request) {
     raw_body <- request$body_raw
-    if (!length(raw_body)) return(list())
-    tryCatch(jsonlite::fromJSON(rawToChar(raw_body), simplifyVector = FALSE),
-             error = function(e) .api_abort("The request body is not valid JSON."))
+    if (!length(raw_body)) {
+      return(list())
+    }
+    tryCatch(
+      jsonlite::fromJSON(rawToChar(raw_body), simplifyVector = FALSE),
+      error = function(e) .api_abort("The request body is not valid JSON.")
+    )
   }
   run <- function(request, response, query, view) {
     # query: list with one of oqo (list or JSON text), oql, oxurl
     if (!is.null(query$oqo)) {
       oqo <- if (is.character(query$oqo)) {
-        tryCatch(jsonlite::fromJSON(query$oqo, simplifyVector = FALSE),
-                 error = function(e) .api_abort("`oqo` is not valid JSON."))
+        tryCatch(
+          jsonlite::fromJSON(query$oqo, simplifyVector = FALSE),
+          error = function(e) .api_abort("`oqo` is not valid JSON.")
+        )
       } else {
         query$oqo
       }
@@ -147,75 +191,126 @@ serve_corpus <- function(
   }
 
   app <- plumber2::api() |>
-    plumber2::api_get("/works", guard(function(request, response, ...) {
-      q <- query_of(request)
-      view <- q[intersect(names(q), .api_view_params)]
-      rest <- q[setdiff(names(q), .api_view_params)]
-      # OpenAlex's translator refuses `:include_unknown`: taken out, kept as view
-      if (!is.null(rest$group_by) && grepl(":include_unknown$", rest$group_by)) {
-        rest$group_by <- sub(":include_unknown$", "", rest$group_by)
-        view$include_unknown <- TRUE
-      }
-      if (!length(rest)) {
-        return(json_ok(response, .api_execute(ctx, list(get_rows = "works"), view)))
-      }
-      oxurl <- paste0("/works?", paste(
-        paste0(names(rest), "=", vapply(rest, utils::URLencode, "", reserved = TRUE)),
-        collapse = "&"
-      ))
-      run(request, response, list(oxurl = oxurl), view)
-    }), serializers = raw) |>
+    plumber2::api_get(
+      "/works",
+      guard(function(request, response, ...) {
+        q <- query_of(request)
+        view <- q[intersect(names(q), .api_view_params)]
+        rest <- q[setdiff(names(q), .api_view_params)]
+        # OpenAlex's translator refuses `:include_unknown`: taken out, kept as view
+        if (
+          !is.null(rest$group_by) && grepl(":include_unknown$", rest$group_by)
+        ) {
+          rest$group_by <- sub(":include_unknown$", "", rest$group_by)
+          view$include_unknown <- TRUE
+        }
+        if (!length(rest)) {
+          return(json_ok(
+            response,
+            .api_execute(ctx, list(get_rows = "works"), view)
+          ))
+        }
+        oxurl <- paste0(
+          "/works?",
+          paste(
+            paste0(
+              names(rest),
+              "=",
+              vapply(rest, utils::URLencode, "", reserved = TRUE)
+            ),
+            collapse = "&"
+          )
+        )
+        run(request, response, list(oxurl = oxurl), view)
+      }),
+      serializers = raw
+    ) |>
     # any ID form, also an unencoded URL with slashes (https://doi.org/10.x/y)
-    plumber2::api_get("/works/*", guard(function(request, response, ...) {
-      id <- utils::URLdecode(sub("^/works/", "", request$path))
-      json_ok(response, .api_single(ctx, id, query_of(request)$select))
-    }), serializers = raw) |>
-    plumber2::api_get("/links", guard(function(request, response, ...) {
-      json_ok(response, .api_links(ctx, query_of(request)))
-    }), serializers = raw) |>
-    plumber2::api_get("/corpus", guard(function(request, response, ...) {
-      reg <- .api_registry_works()
-      ok <- vapply(reg, function(e) all(e$need %in% ctx$columns), TRUE)
-      json_ok(response, .api_json(list(
-        corpus = ctx$corpus,
-        works = DBI::dbGetQuery(ctx$con, "SELECT count(*) AS n FROM works")$n,
-        columns = ctx$served,
-        links = DBI::dbGetQuery(ctx$con, "SELECT count(*) AS n FROM links")$n,
-        partitions = .api_partitions(ctx$con),
-        filters = sort(names(reg)[ok]),
-        filters_unavailable = sort(names(reg)[!ok]),
-        group_by = intersect(names(.api_groups_works()), names(reg)[ok])
-      )))
-    }), serializers = raw) |>
-    plumber2::api_get("/", guard(function(request, response, ...) {
-      q <- query_of(request)
-      view <- q[intersect(names(q), .api_view_params)]
-      if (is.null(q$oql) && is.null(q$oqo)) {
-        # the web page; `/` itself stays JSON-only for API clients
-        response$status <- 302L
-        response$set_header("Location", "/app")
-        return("")
-      }
-      run(request, response, q[intersect(names(q), c("oql", "oqo"))], view)
-    }), serializers = raw) |>
-    plumber2::api_post("/", guard(function(request, response, ...) {
-      b <- body_of(request)
-      if (sum(c("oql", "oqo") %in% names(b)) != 1L) {
-        .api_abort("The body needs exactly one of `oql`, `oqo`.")
-      }
-      view <- b[intersect(names(b), .api_view_params)]
-      run(request, response, b[intersect(names(b), c("oql", "oqo"))], view)
-    }), serializers = raw) |>
-    plumber2::api_post("/query", guard(function(request, response, ...) {
-      fwd <- .api_forward_query(body_of(request), ctx$root, key_of(request))
-      json_ok(response, fwd$body, fwd$status)
-    }), serializers = raw)
+    plumber2::api_get(
+      "/works/*",
+      guard(function(request, response, ...) {
+        id <- utils::URLdecode(sub("^/works/", "", request$path))
+        json_ok(response, .api_single(ctx, id, query_of(request)$select))
+      }),
+      serializers = raw
+    ) |>
+    plumber2::api_get(
+      "/links",
+      guard(function(request, response, ...) {
+        json_ok(response, .api_links(ctx, query_of(request)))
+      }),
+      serializers = raw
+    ) |>
+    plumber2::api_get(
+      "/corpus",
+      guard(function(request, response, ...) {
+        reg <- .api_registry_works()
+        ok <- vapply(reg, function(e) all(e$need %in% ctx$columns), TRUE)
+        json_ok(
+          response,
+          .api_json(list(
+            corpus = ctx$corpus,
+            works = DBI::dbGetQuery(
+              ctx$con,
+              "SELECT count(*) AS n FROM works"
+            )$n,
+            columns = ctx$served,
+            links = DBI::dbGetQuery(
+              ctx$con,
+              "SELECT count(*) AS n FROM links"
+            )$n,
+            partitions = .api_partitions(ctx$con),
+            filters = sort(names(reg)[ok]),
+            filters_unavailable = sort(names(reg)[!ok]),
+            group_by = intersect(names(.api_groups_works()), names(reg)[ok])
+          ))
+        )
+      }),
+      serializers = raw
+    ) |>
+    plumber2::api_get(
+      "/",
+      guard(function(request, response, ...) {
+        q <- query_of(request)
+        view <- q[intersect(names(q), .api_view_params)]
+        if (is.null(q$oql) && is.null(q$oqo)) {
+          # the web page; `/` itself stays JSON-only for API clients
+          response$status <- 302L
+          response$set_header("Location", "/app")
+          return("")
+        }
+        run(request, response, q[intersect(names(q), c("oql", "oqo"))], view)
+      }),
+      serializers = raw
+    ) |>
+    plumber2::api_post(
+      "/",
+      guard(function(request, response, ...) {
+        b <- body_of(request)
+        if (sum(c("oql", "oqo") %in% names(b)) != 1L) {
+          .api_abort("The body needs exactly one of `oql`, `oqo`.")
+        }
+        view <- b[intersect(names(b), .api_view_params)]
+        run(request, response, b[intersect(names(b), c("oql", "oqo"))], view)
+      }),
+      serializers = raw
+    ) |>
+    plumber2::api_post(
+      "/query",
+      guard(function(request, response, ...) {
+        fwd <- .api_forward_query(body_of(request), ctx$root, key_of(request))
+        json_ok(response, fwd$body, fwd$status)
+      }),
+      serializers = raw
+    )
   # the web page; never an empty path, which could serve the working directory
   www <- system.file("www", package = "openalexAPI")
   if (nzchar(www) && file.exists(file.path(www, "index.html"))) {
     app <- .api_add_page(app, www)
   } else {
-    message("openalexAPI's web page (inst/www) was not found; serving the API only.")
+    message(
+      "openalexAPI's web page (inst/www) was not found; serving the API only."
+    )
   }
   app
 }
@@ -229,14 +324,25 @@ serve_corpus <- function(
 #' @noRd
 .api_add_page <- function(app, www) {
   files <- c("style.css", "query.js", "app.js")
-  stamp <- substr(.api_md5(unlist(lapply(file.path(www, files), readLines, warn = FALSE))), 1, 10)
-  html <- paste(readLines(file.path(www, "index.html"), warn = FALSE), collapse = "\n")
+  stamp <- substr(
+    .api_md5(unlist(lapply(file.path(www, files), readLines, warn = FALSE))),
+    1,
+    10
+  )
+  html <- paste(
+    readLines(file.path(www, "index.html"), warn = FALSE),
+    collapse = "\n"
+  )
   html <- gsub("{{v}}", stamp, html, fixed = TRUE)
   app |>
-    plumber2::api_get("/app", function(response, ...) {
-      response$status <- 200L
-      response$set_header("Cache-Control", "no-cache")
-      html
-    }, serializers = list("text/html" = function(x) x)) |>
+    plumber2::api_get(
+      "/app",
+      function(response, ...) {
+        response$status <- 200L
+        response$set_header("Cache-Control", "no-cache")
+        html
+      },
+      serializers = list("text/html" = function(x) x)
+    ) |>
     plumber2::api_assets("/assets", www)
 }

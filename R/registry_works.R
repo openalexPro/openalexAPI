@@ -24,7 +24,11 @@
 # -- value checks ---------------------------------------------------------------
 
 .api_num <- function(v, column) {
-  n <- if (is.numeric(v) || is.character(v)) suppressWarnings(as.numeric(v)) else NA
+  n <- if (is.numeric(v) || is.character(v)) {
+    suppressWarnings(as.numeric(v))
+  } else {
+    NA
+  }
   if (length(n) != 1L || !is.finite(n)) {
     .api_abort(sprintf("`%s` needs a number, not `%s`.", column, format(v)))
   }
@@ -32,17 +36,33 @@
 }
 
 .api_bool <- function(v, column) {
-  b <- if (is.logical(v)) v else if (is.character(v)) tolower(v) %in% c("true") else NA
-  if (is.character(v) && !tolower(v) %in% c("true", "false")) b <- NA
+  b <- if (is.logical(v)) {
+    v
+  } else if (is.character(v)) {
+    tolower(v) %in% c("true")
+  } else {
+    NA
+  }
+  if (is.character(v) && !tolower(v) %in% c("true", "false")) {
+    b <- NA
+  }
   if (length(b) != 1L || is.na(b)) {
-    .api_abort(sprintf("`%s` needs true or false, not `%s`.", column, format(v)))
+    .api_abort(sprintf(
+      "`%s` needs true or false, not `%s`.",
+      column,
+      format(v)
+    ))
   }
   b
 }
 
 .api_date <- function(v, column) {
   if (!is.character(v) || is.na(as.Date(v, optional = TRUE))) {
-    .api_abort(sprintf("`%s` needs a date (YYYY-MM-DD), not `%s`.", column, format(v)))
+    .api_abort(sprintf(
+      "`%s` needs a date (YYYY-MM-DD), not `%s`.",
+      column,
+      format(v)
+    ))
   }
   paste0("DATE '", format(as.Date(v)), "'")
 }
@@ -63,62 +83,116 @@
 
 # A number column (`>`, `>=`, `<`, `<=`, `is`)
 .reg_num <- function(expr, need) {
-  list(need = need, sort = expr, missing = paste(expr, "IS NULL"), cond = function(op, v, con, column) {
-    paste(expr, .api_op(op, column), .api_num(v, column))
-  })
+  list(
+    need = need,
+    sort = expr,
+    missing = paste(expr, "IS NULL"),
+    cond = function(op, v, con, column) {
+      paste(expr, .api_op(op, column), .api_num(v, column))
+    }
+  )
 }
 
 # A date column; `fixed_op` for from_/to_publication_date
 .reg_date <- function(expr, need, fixed_op = NULL) {
-  list(need = need, sort = expr, missing = if (is.null(fixed_op)) paste(expr, "IS NULL"),
-       cond = function(op, v, con, column) {
-    if (!is.null(fixed_op)) {
-      .api_op(op, column, "is")
-      op <- fixed_op
+  list(
+    need = need,
+    sort = expr,
+    missing = if (is.null(fixed_op)) paste(expr, "IS NULL"),
+    cond = function(op, v, con, column) {
+      if (!is.null(fixed_op)) {
+        .api_op(op, column, "is")
+        op <- fixed_op
+      }
+      paste(expr, .api_op(op, column), .api_date(v, column))
     }
-    paste(expr, .api_op(op, column), .api_date(v, column))
-  })
+  )
 }
 
 # A string column, compared ignoring case
 .reg_str <- function(expr, need) {
-  list(need = need, sort = expr, missing = paste(expr, "IS NULL"), cond = function(op, v, con, column) {
-    .api_op(op, column, "is")
-    paste0("lower(", expr, ") = lower(", DBI::dbQuoteLiteral(con, as.character(v)), ")")
-  })
+  list(
+    need = need,
+    sort = expr,
+    missing = paste(expr, "IS NULL"),
+    cond = function(op, v, con, column) {
+      .api_op(op, column, "is")
+      paste0(
+        "lower(",
+        expr,
+        ") = lower(",
+        DBI::dbQuoteLiteral(con, as.character(v)),
+        ")"
+      )
+    }
+  )
 }
 
 # A list of strings, any element matching (ignoring case)
 .reg_str_list <- function(expr, need) {
-  list(need = need, sort = NULL, missing = .reg_empty(expr), cond = function(op, v, con, column) {
-    .api_op(op, column, "is")
-    paste0("list_contains(list_transform(", expr, ", lambda x: lower(x)), lower(",
-           DBI::dbQuoteLiteral(con, as.character(v)), "))")
-  })
+  list(
+    need = need,
+    sort = NULL,
+    missing = .reg_empty(expr),
+    cond = function(op, v, con, column) {
+      .api_op(op, column, "is")
+      paste0(
+        "list_contains(list_transform(",
+        expr,
+        ", lambda x: lower(x)), lower(",
+        DBI::dbQuoteLiteral(con, as.character(v)),
+        "))"
+      )
+    }
+  )
 }
 
 # An ID column, compared on id_key()
 .reg_id <- function(expr, need) {
-  list(need = need, sort = NULL, missing = paste(expr, "IS NULL"), cond = function(op, v, con, column) {
-    .api_op(op, column, "is")
-    paste0("id_key(", expr, ") = ", DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_id_key(v)))
-  })
+  list(
+    need = need,
+    sort = NULL,
+    missing = paste(expr, "IS NULL"),
+    cond = function(op, v, con, column) {
+      .api_op(op, column, "is")
+      paste0(
+        "id_key(",
+        expr,
+        ") = ",
+        DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_id_key(v))
+      )
+    }
+  )
 }
 
 # A list of IDs, any element matching on id_key()
 .reg_id_list <- function(expr, need) {
-  list(need = need, sort = NULL, missing = .reg_empty(expr), cond = function(op, v, con, column) {
-    .api_op(op, column, "is")
-    paste0("list_contains(list_transform(", expr, ", lambda x: id_key(x)), ",
-           DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_id_key(v)), ")")
-  })
+  list(
+    need = need,
+    sort = NULL,
+    missing = .reg_empty(expr),
+    cond = function(op, v, con, column) {
+      .api_op(op, column, "is")
+      paste0(
+        "list_contains(list_transform(",
+        expr,
+        ", lambda x: id_key(x)), ",
+        DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_id_key(v)),
+        ")"
+      )
+    }
+  )
 }
 
 # A boolean column, or a condition (`has_doi`): true -> it, false -> its negation
 .reg_bool <- function(expr, need) {
   list(need = need, sort = NULL, cond = function(op, v, con, column) {
     .api_op(op, column, "is")
-    if (.api_bool(v, column)) paste0("(", expr, ")") else paste0("NOT (", expr, ")")
+    if (.api_bool(v, column)) {
+      paste0("(", expr, ")")
+    } else {
+      paste0("NOT (", expr, ")")
+    }
   })
 }
 
@@ -129,95 +203,201 @@
 #' @noRd
 .api_registry_works <- function() {
   inst_list <- function(field) {
-    paste0("flatten(list_transform(authorships, lambda a: ",
-           "list_transform(a.institutions, lambda i: i.", field, ")))")
+    paste0(
+      "flatten(list_transform(authorships, lambda a: ",
+      "list_transform(a.institutions, lambda i: i.",
+      field,
+      ")))"
+    )
   }
   list(
     "type" = .reg_str("type", "type"),
     "publication_year" = .reg_num("publication_year", "publication_year"),
-    "from_publication_date" = .reg_date("publication_date", "publication_date", ">="),
-    "to_publication_date" = .reg_date("publication_date", "publication_date", "<="),
+    "from_publication_date" = .reg_date(
+      "publication_date",
+      "publication_date",
+      ">="
+    ),
+    "to_publication_date" = .reg_date(
+      "publication_date",
+      "publication_date",
+      "<="
+    ),
     "publication_date" = .reg_date("publication_date", "publication_date"),
-    "from_created_date" = .reg_date("TRY_CAST(created_date AS DATE)", "created_date", ">="),
-    "to_created_date" = .reg_date("TRY_CAST(created_date AS DATE)", "created_date", "<="),
+    "from_created_date" = .reg_date(
+      "TRY_CAST(created_date AS DATE)",
+      "created_date",
+      ">="
+    ),
+    "to_created_date" = .reg_date(
+      "TRY_CAST(created_date AS DATE)",
+      "created_date",
+      "<="
+    ),
     "language" = .reg_str("language", "language"),
-    "open_access.is_oa" = .reg_bool("coalesce(open_access.is_oa, false)", "open_access"),
+    "open_access.is_oa" = .reg_bool(
+      "coalesce(open_access.is_oa, false)",
+      "open_access"
+    ),
     "open_access.oa_status" = .reg_str("open_access.oa_status", "open_access"),
     "open_access.any_repository_has_fulltext" = .reg_bool(
-      "coalesce(open_access.any_repository_has_fulltext, false)", "open_access"),
-    "best_oa_location.license" = .reg_str("best_oa_location.license", "best_oa_location"),
+      "coalesce(open_access.any_repository_has_fulltext, false)",
+      "open_access"
+    ),
+    "best_oa_location.license" = .reg_str(
+      "best_oa_location.license",
+      "best_oa_location"
+    ),
     "is_retracted" = .reg_bool("coalesce(is_retracted, false)", "is_retracted"),
     "is_paratext" = .reg_bool("coalesce(is_paratext, false)", "is_paratext"),
     "has_doi" = .reg_bool("oaapi_doi IS NOT NULL", "doi"),
     "has_abstract" = .reg_bool("coalesce(oaapi_abstract, '') <> ''", "id"),
-    "has_references" = .reg_bool("coalesce(len(referenced_works), 0) > 0", "referenced_works"),
+    "has_references" = .reg_bool(
+      "coalesce(len(referenced_works), 0) > 0",
+      "referenced_works"
+    ),
     "cited_by_count" = .reg_num("cited_by_count", "cited_by_count"),
     "fwci" = .reg_num("fwci", "fwci"),
     "citation_normalized_percentile.value" = .reg_num(
-      "citation_normalized_percentile.value", "citation_normalized_percentile"),
+      "citation_normalized_percentile.value",
+      "citation_normalized_percentile"
+    ),
     "citation_normalized_percentile.is_in_top_1_percent" = .reg_bool(
       "coalesce(citation_normalized_percentile.is_in_top_1_percent, false)",
-      "citation_normalized_percentile"),
+      "citation_normalized_percentile"
+    ),
     "citation_normalized_percentile.is_in_top_10_percent" = .reg_bool(
       "coalesce(citation_normalized_percentile.is_in_top_10_percent, false)",
-      "citation_normalized_percentile"),
+      "citation_normalized_percentile"
+    ),
     "authors_count" = .reg_num("coalesce(len(authorships), 0)", "authorships"),
     "authorships.author.id" = .reg_id_list(
-      "list_transform(authorships, lambda a: a.author.id)", "authorships"),
-    "authorships.institutions.id" = .reg_id_list(inst_list("id"), "authorships"),
-    "authorships.institutions.country_code" = .reg_str_list(inst_list("country_code"),
-                                                            "authorships"),
-    "authorships.institutions.type" = .reg_str_list(inst_list("type"), "authorships"),
+      "list_transform(authorships, lambda a: a.author.id)",
+      "authorships"
+    ),
+    "authorships.institutions.id" = .reg_id_list(
+      inst_list("id"),
+      "authorships"
+    ),
+    "authorships.institutions.country_code" = .reg_str_list(
+      inst_list("country_code"),
+      "authorships"
+    ),
+    "authorships.institutions.type" = .reg_str_list(
+      inst_list("type"),
+      "authorships"
+    ),
     "authorships.countries" = .reg_str_list(
-      "flatten(list_transform(authorships, lambda a: a.countries))", "authorships"),
+      "flatten(list_transform(authorships, lambda a: a.countries))",
+      "authorships"
+    ),
     # an institution or any institution above it (OpenAlex's `institutions` lineage)
-    "authorships.institutions.lineage" = .reg_id_list(paste0(
-      "flatten(list_transform(authorships, lambda a: ",
-      "flatten(list_transform(a.institutions, lambda i: i.lineage))))"), "authorships"),
+    "authorships.institutions.lineage" = .reg_id_list(
+      paste0(
+        "flatten(list_transform(authorships, lambda a: ",
+        "flatten(list_transform(a.institutions, lambda i: i.lineage))))"
+      ),
+      "authorships"
+    ),
     "authorships.author.orcid" = .reg_id_list(
-      "list_transform(authorships, lambda a: a.author.orcid)", "authorships"),
-    "funders.id" = .reg_id_list("list_transform(funders, lambda f: f.id)", "funders"),
-    "primary_location.source.id" = .reg_id("primary_location.source.id", "primary_location"),
-    "primary_location.source.type" = .reg_str("primary_location.source.type",
-                                              "primary_location"),
-    "primary_location.source.issn" = .reg_str_list("primary_location.source.issn",
-                                                   "primary_location"),
+      "list_transform(authorships, lambda a: a.author.orcid)",
+      "authorships"
+    ),
+    "funders.id" = .reg_id_list(
+      "list_transform(funders, lambda f: f.id)",
+      "funders"
+    ),
+    "primary_location.source.id" = .reg_id(
+      "primary_location.source.id",
+      "primary_location"
+    ),
+    "primary_location.source.type" = .reg_str(
+      "primary_location.source.type",
+      "primary_location"
+    ),
+    "primary_location.source.issn" = .reg_str_list(
+      "primary_location.source.issn",
+      "primary_location"
+    ),
     # publisher lineage: OpenAlex's translator emits the host_organization name,
     # its v2 OQL examples the publisher_lineage one
     "primary_location.source.host_organization_lineage" = .reg_id_list(
-      "primary_location.source.host_organization_lineage", "primary_location"),
+      "primary_location.source.host_organization_lineage",
+      "primary_location"
+    ),
     "primary_location.source.publisher_lineage" = .reg_id_list(
-      "primary_location.source.host_organization_lineage", "primary_location"),
+      "primary_location.source.host_organization_lineage",
+      "primary_location"
+    ),
     "primary_topic.id" = .reg_id("primary_topic.id", "primary_topic"),
-    "primary_topic.subfield.id" = .reg_id("primary_topic.subfield.id", "primary_topic"),
-    "primary_topic.field.id" = .reg_id("primary_topic.field.id", "primary_topic"),
-    "primary_topic.domain.id" = .reg_id("primary_topic.domain.id", "primary_topic"),
-    "topics.id" = .reg_id_list("list_transform(topics, lambda t: t.id)", "topics"),
-    "keywords.id" = .reg_id_list("list_transform(keywords, lambda k: k.id)", "keywords"),
+    "primary_topic.subfield.id" = .reg_id(
+      "primary_topic.subfield.id",
+      "primary_topic"
+    ),
+    "primary_topic.field.id" = .reg_id(
+      "primary_topic.field.id",
+      "primary_topic"
+    ),
+    "primary_topic.domain.id" = .reg_id(
+      "primary_topic.domain.id",
+      "primary_topic"
+    ),
+    "topics.id" = .reg_id_list(
+      "list_transform(topics, lambda t: t.id)",
+      "topics"
+    ),
+    "keywords.id" = .reg_id_list(
+      "list_transform(keywords, lambda k: k.id)",
+      "keywords"
+    ),
     "sustainable_development_goals.id" = .reg_id_list(
       "list_transform(sustainable_development_goals, lambda s: s.id)",
-      "sustainable_development_goals"),
+      "sustainable_development_goals"
+    ),
     "ids.openalex" = .reg_id("id", "id"),
     "ids.pmid" = .reg_id("ids.pmid", "ids"),
     "ids.pmcid" = .reg_id("ids.pmcid", "ids"),
-    "doi" = list(need = "doi", sort = NULL, missing = "oaapi_doi IS NULL", cond = function(op, v, con, column) {
-      .api_op(op, column, "is")
-      paste0("oaapi_doi = ", DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_normalize_doi(v)))
-    }),
-    # `cites:` -- works of the corpus whose references contain the ID
-    "referenced_works" = list(need = "referenced_works", sort = NULL,
-      missing = .reg_empty("oaapi_refs"), cond = function(op, v, con, column) {
-        .api_op(op, column, "is")
-        paste0("list_contains(oaapi_refs, ", DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_id_key(v)), ")")
-      }),
-    # works the given work cites, as far as they are in the corpus
-    "cited_by" = list(need = "referenced_works", sort = NULL,
+    "doi" = list(
+      need = "doi",
+      sort = NULL,
+      missing = "oaapi_doi IS NULL",
       cond = function(op, v, con, column) {
         .api_op(op, column, "is")
-        paste0("oaapi_id IN (SELECT unnest(oaapi_refs) FROM works WHERE oaapi_id = ",
-               DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_id_key(v)), ")")
-      })
-  ) |> c(.api_search_entries())
+        paste0(
+          "oaapi_doi = ",
+          DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_normalize_doi(v))
+        )
+      }
+    ),
+    # `cites:` -- works of the corpus whose references contain the ID
+    "referenced_works" = list(
+      need = "referenced_works",
+      sort = NULL,
+      missing = .reg_empty("oaapi_refs"),
+      cond = function(op, v, con, column) {
+        .api_op(op, column, "is")
+        paste0(
+          "list_contains(oaapi_refs, ",
+          DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_id_key(v)),
+          ")"
+        )
+      }
+    ),
+    # works the given work cites, as far as they are in the corpus
+    "cited_by" = list(
+      need = "referenced_works",
+      sort = NULL,
+      cond = function(op, v, con, column) {
+        .api_op(op, column, "is")
+        paste0(
+          "oaapi_id IN (SELECT unnest(oaapi_refs) FROM works WHERE oaapi_id = ",
+          DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_id_key(v)),
+          ")"
+        )
+      }
+    )
+  ) |>
+    c(.api_search_entries())
 }
 
 # -- group_by keys ----------------------------------------------------------------
@@ -239,15 +419,22 @@
 #' @noRd
 .api_groups_works <- function() {
   pair <- function(k, d, g) {
-    sprintf("{'g': CAST(%s AS VARCHAR), 'k': CAST(%s AS VARCHAR), 'd': CAST(%s AS VARCHAR)}",
-            g, k, d)
+    sprintf(
+      "{'g': CAST(%s AS VARCHAR), 'k': CAST(%s AS VARCHAR), 'd': CAST(%s AS VARCHAR)}",
+      g,
+      k,
+      d
+    )
   }
   one <- function(k, d = k, id = FALSE) {
     paste0("[", pair(k, d, if (id) paste0("id_key(", k, ")") else k), "]")
   }
   many <- function(lst, k, d = k, id = FALSE) {
-    sprintf("list_transform(%s, lambda x: %s)",
-            lst, pair(k, d, if (id) paste0("id_key(", k, ")") else k))
+    sprintf(
+      "list_transform(%s, lambda x: %s)",
+      lst,
+      pair(k, d, if (id) paste0("id_key(", k, ")") else k)
+    )
   }
   # slug keys are URL-encoded as OpenAlex does (`source-types/ebook%20platform`)
   pre <- function(entity, x) {
@@ -261,13 +448,19 @@
     "language" = one(pre("languages", "language"), "language"),
     "open_access.is_oa" = one("open_access.is_oa"),
     "open_access.oa_status" = one("open_access.oa_status"),
-    "open_access.any_repository_has_fulltext" = one("open_access.any_repository_has_fulltext"),
+    "open_access.any_repository_has_fulltext" = one(
+      "open_access.any_repository_has_fulltext"
+    ),
     "citation_normalized_percentile.is_in_top_1_percent" = one(
-      "citation_normalized_percentile.is_in_top_1_percent"),
+      "citation_normalized_percentile.is_in_top_1_percent"
+    ),
     "citation_normalized_percentile.is_in_top_10_percent" = one(
-      "citation_normalized_percentile.is_in_top_10_percent"),
-    "best_oa_location.license" = one(pre("licenses", "best_oa_location.license"),
-                                     "best_oa_location.license"),
+      "citation_normalized_percentile.is_in_top_10_percent"
+    ),
+    "best_oa_location.license" = one(
+      pre("licenses", "best_oa_location.license"),
+      "best_oa_location.license"
+    ),
     "is_retracted" = one("is_retracted"),
     "is_paratext" = one("is_paratext"),
     "has_doi" = one("oaapi_doi IS NOT NULL"),
@@ -275,41 +468,92 @@
     "has_references" = one("coalesce(len(referenced_works), 0) > 0"),
     "cited_by_count" = one("cited_by_count"),
     "authors_count" = one("coalesce(len(authorships), 0)"),
-    "authorships.author.id" = many("authorships", "x.author.id", "x.author.display_name",
-                                   id = TRUE),
-    "authorships.institutions.id" = many(inst, "x.id", "x.display_name", id = TRUE),
+    "authorships.author.id" = many(
+      "authorships",
+      "x.author.id",
+      "x.author.display_name",
+      id = TRUE
+    ),
+    "authorships.institutions.id" = many(
+      inst,
+      "x.id",
+      "x.display_name",
+      id = TRUE
+    ),
     "authorships.institutions.country_code" = many(
-      inst, pre("countries", "upper(x.country_code)"), "upper(x.country_code)"),
+      inst,
+      pre("countries", "upper(x.country_code)"),
+      "upper(x.country_code)"
+    ),
     "authorships.institutions.type" = many(inst, "x.type"),
-    "authorships.countries" = many(countries, pre("countries", "upper(x)"), "upper(x)"),
+    "authorships.countries" = many(
+      countries,
+      pre("countries", "upper(x)"),
+      "upper(x)"
+    ),
     # lineage: the name is known where the ID is the work's own institution
     "authorships.institutions.lineage" = paste0(
       "flatten(list_transform(authorships, lambda a: flatten(list_transform(a.institutions, ",
-      "lambda i: list_transform(i.lineage, lambda x: ", pair("x",
-      "CASE WHEN x = i.id THEN i.display_name END", "id_key(x)"), ")))))"),
-    "authorships.author.orcid" = many("authorships", "x.author.orcid", id = TRUE),
+      "lambda i: list_transform(i.lineage, lambda x: ",
+      pair("x", "CASE WHEN x = i.id THEN i.display_name END", "id_key(x)"),
+      ")))))"
+    ),
+    "authorships.author.orcid" = many(
+      "authorships",
+      "x.author.orcid",
+      id = TRUE
+    ),
     "funders.id" = many("funders", "x.id", "x.display_name", id = TRUE),
-    "primary_location.source.id" = one("primary_location.source.id",
-                                       "primary_location.source.display_name", id = TRUE),
-    "primary_location.source.type" = one(pre("source-types", "primary_location.source.type"),
-                                         "primary_location.source.type"),
+    "primary_location.source.id" = one(
+      "primary_location.source.id",
+      "primary_location.source.display_name",
+      id = TRUE
+    ),
+    "primary_location.source.type" = one(
+      pre("source-types", "primary_location.source.type"),
+      "primary_location.source.type"
+    ),
     "primary_location.source.issn" = many("primary_location.source.issn", "x"),
     # publishers with their names (oaapi_publishers, built by prepare_corpus())
     "primary_location.source.host_organization_lineage" = many(
-      "oaapi_publishers", "x.id", "coalesce(x.name, x.id)", id = TRUE),
+      "oaapi_publishers",
+      "x.id",
+      "coalesce(x.name, x.id)",
+      id = TRUE
+    ),
     "primary_location.source.publisher_lineage" = many(
-      "oaapi_publishers", "x.id", "coalesce(x.name, x.id)", id = TRUE),
-    "primary_topic.subfield.id" = one("primary_topic.subfield.id",
-                                      "primary_topic.subfield.display_name", id = TRUE),
-    "primary_topic.id" = one("primary_topic.id", "primary_topic.display_name", id = TRUE),
-    "primary_topic.field.id" = one("primary_topic.field.id",
-                                   "primary_topic.field.display_name", id = TRUE),
-    "primary_topic.domain.id" = one("primary_topic.domain.id",
-                                    "primary_topic.domain.display_name", id = TRUE),
+      "oaapi_publishers",
+      "x.id",
+      "coalesce(x.name, x.id)",
+      id = TRUE
+    ),
+    "primary_topic.subfield.id" = one(
+      "primary_topic.subfield.id",
+      "primary_topic.subfield.display_name",
+      id = TRUE
+    ),
+    "primary_topic.id" = one(
+      "primary_topic.id",
+      "primary_topic.display_name",
+      id = TRUE
+    ),
+    "primary_topic.field.id" = one(
+      "primary_topic.field.id",
+      "primary_topic.field.display_name",
+      id = TRUE
+    ),
+    "primary_topic.domain.id" = one(
+      "primary_topic.domain.id",
+      "primary_topic.domain.display_name",
+      id = TRUE
+    ),
     "topics.id" = many("topics", "x.id", "x.display_name", id = TRUE),
     "keywords.id" = many("keywords", "x.id", "x.display_name", id = TRUE),
     "sustainable_development_goals.id" = many(
-      "sustainable_development_goals", pre("sdgs", "id_key(x.id)"), "x.display_name"),
+      "sustainable_development_goals",
+      pre("sdgs", "id_key(x.id)"),
+      "x.display_name"
+    ),
     "ids.openalex" = one("id", id = TRUE),
     "referenced_works" = many("referenced_works", "x", id = TRUE)
   )

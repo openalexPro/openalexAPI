@@ -53,29 +53,72 @@
 #' @keywords internal
 #' @noRd
 .api_list_search_entry <- function(list_expr, exact) {
-  joined <- paste0("array_to_string(list_filter(", list_expr, ", lambda x: x IS NOT NULL), ' | ')")
+  joined <- paste0(
+    "array_to_string(list_filter(",
+    list_expr,
+    ", lambda x: x IS NOT NULL), ' | ')"
+  )
   re <- function(target, pattern, con) {
-    paste0("regexp_matches(", target, ", ", DBI::dbQuoteLiteral(con, paste0("(?i)", pattern)), ")")
+    paste0(
+      "regexp_matches(",
+      target,
+      ", ",
+      DBI::dbQuoteLiteral(con, paste0("(?i)", pattern)),
+      ")"
+    )
   }
   list(
-    need = "authorships", sort = NULL, missing = NULL, search = TRUE,
+    need = "authorships",
+    sort = NULL,
+    missing = NULL,
+    search = TRUE,
     parts = function(op, v, con, column) {
       .api_op_has(op, column)
       p <- .api_search_parse(v, column, exact)
-      words <- vapply(p$words, function(w) re(joined, paste0("\\b", .api_re_escape(w), "\\b"), con), "")
-      wild <- vapply(p$wild, function(w) {
-        x <- gsub("\\\\\\*", "\\\\w*", gsub("\\\\\\?", "\\\\w", .api_re_escape(w)))
-        re(joined, paste0("\\b", x, "\\b"), con)
-      }, "")
-      phrases <- vapply(p$phrases, function(ph) {
-        w <- .api_re_escape(strsplit(trimws(ph), "\\s+")[[1]])
-        paste0("coalesce(list_bool_or(list_transform(", list_expr, ", lambda s: ",
-               re("s", paste0("\\b", paste(w, collapse = "\\W+"), "\\b"), con), ")), false)")
-      }, "")
-      prox <- vapply(unlist(lapply(p$prox, .api_prox_re)), function(x) {
-        paste0("coalesce(list_bool_or(list_transform(", list_expr, ", lambda s: ",
-               re("s", x, con), ")), false)")
-      }, "")
+      words <- vapply(
+        p$words,
+        function(w) re(joined, paste0("\\b", .api_re_escape(w), "\\b"), con),
+        ""
+      )
+      wild <- vapply(
+        p$wild,
+        function(w) {
+          x <- gsub(
+            "\\\\\\*",
+            "\\\\w*",
+            gsub("\\\\\\?", "\\\\w", .api_re_escape(w))
+          )
+          re(joined, paste0("\\b", x, "\\b"), con)
+        },
+        ""
+      )
+      phrases <- vapply(
+        p$phrases,
+        function(ph) {
+          w <- .api_re_escape(strsplit(trimws(ph), "\\s+")[[1]])
+          paste0(
+            "coalesce(list_bool_or(list_transform(",
+            list_expr,
+            ", lambda s: ",
+            re("s", paste0("\\b", paste(w, collapse = "\\W+"), "\\b"), con),
+            ")), false)"
+          )
+        },
+        ""
+      )
+      prox <- vapply(
+        unlist(lapply(p$prox, .api_prox_re)),
+        function(x) {
+          paste0(
+            "coalesce(list_bool_or(list_transform(",
+            list_expr,
+            ", lambda s: ",
+            re("s", x, con),
+            ")), false)"
+          )
+        },
+        ""
+      )
       list(table = NULL, bm25 = NULL, regex = c(words, wild, phrases, prox))
     }
   )
@@ -104,7 +147,9 @@
       if (startsWith(t, "~")) {
         last <- as.integer(sub("~", "", t))
       } else {
-        if (length(terms)) n <- c(n, last)
+        if (length(terms)) {
+          n <- c(n, last)
+        }
         terms <- c(terms, gsub('"', "", t))
       }
     }
@@ -114,7 +159,9 @@
   for (m in regmatches(v, gregexpr('"[^"]*"~[0-9]+', v))[[1]]) {
     prox[[length(prox) + 1L]] <- list(
       terms = strsplit(trimws(gsub('"|~[0-9]+$', "", m)), "\\s+")[[1]],
-      n = as.integer(sub(".*~", "", m)), ordered = TRUE)
+      n = as.integer(sub(".*~", "", m)),
+      ordered = TRUE
+    )
   }
   v <- gsub('"[^"]*"~[0-9]+', " ", v)
   # the regex engine allows at most 1000 repetitions
@@ -138,8 +185,12 @@
   if (!length(words) && !length(phrases) && !length(prox)) {
     .api_abort(sprintf("`%s` needs search terms.", column))
   }
-  list(words = words[!wild], wild = words[wild], phrases = phrases[nzchar(trimws(phrases))],
-       prox = prox)
+  list(
+    words = words[!wild],
+    wild = words[wild],
+    phrases = phrases[nzchar(trimws(phrases))],
+    prox = prox
+  )
 }
 
 #' Regex for one search term (a word or phrase, `*` / `?` wildcards)
@@ -154,10 +205,14 @@
   words <- strsplit(trimws(term), "\\s+")[[1]]
   wild <- grepl("[*?]", words)
   w <- words
-  if (!is.null(stem) && any(!wild)) w[!wild] <- stem(words[!wild])
+  if (!is.null(stem) && any(!wild)) {
+    w[!wild] <- stem(words[!wild])
+  }
   w <- .api_re_escape(w)
   w <- gsub("\\\\\\*", "\\\\w*", gsub("\\\\\\?", "\\\\w", w))
-  if (!is.null(stem)) w[!wild] <- paste0(w[!wild], "\\w*")
+  if (!is.null(stem)) {
+    w[!wild] <- paste0(w[!wild], "\\w*")
+  }
   paste(w, collapse = "\\W+")
 }
 
@@ -173,10 +228,14 @@
   if (p$ordered) {
     return(paste0("\\b", paste(t, collapse = gap(p$n[[1]])), "\\b"))
   }
-  vapply(seq_len(length(t) - 1L), function(i) {
-    g <- gap(p$n[[i]])
-    paste0("\\b(?:", t[i], g, t[i + 1], "|", t[i + 1], g, t[i], ")\\b")
-  }, "")
+  vapply(
+    seq_len(length(t) - 1L),
+    function(i) {
+      g <- gap(p$n[[i]])
+      paste0("\\b(?:", t[i], g, t[i + 1], "|", t[i + 1], g, t[i], ")\\b")
+    },
+    ""
+  )
 }
 
 #' Porter stems of words, from DuckDB's FTS `stem()` (the stemmer of the index)
@@ -185,20 +244,34 @@
 .api_stemmer <- function(con) {
   # stem() comes with the fts extension; loaded already on the server's
   # connection, not necessarily on one passed to oqo_to_sql()
-  tryCatch(DBI::dbExecute(con, "LOAD fts"),
-           error = function(e) DBI::dbExecute(con, "INSTALL fts; LOAD fts"))
+  tryCatch(DBI::dbExecute(con, "LOAD fts"), error = function(e) {
+    DBI::dbExecute(con, "INSTALL fts; LOAD fts")
+  })
   function(words) {
-    vapply(words, function(w) {
-      DBI::dbGetQuery(con, paste0("SELECT stem(", DBI::dbQuoteLiteral(con, tolower(w)),
-                                  ", 'porter') AS s"))$s
-    }, "", USE.NAMES = FALSE)
+    vapply(
+      words,
+      function(w) {
+        DBI::dbGetQuery(
+          con,
+          paste0(
+            "SELECT stem(",
+            DBI::dbQuoteLiteral(con, tolower(w)),
+            ", 'porter') AS s"
+          )
+        )$s
+      },
+      "",
+      USE.NAMES = FALSE
+    )
   }
 }
 
 #' A regex-escaped word
 #' @keywords internal
 #' @noRd
-.api_re_escape <- function(x) gsub("([.^$|()\\[\\]{}+*?\\\\])", "\\\\\\1", x, perl = TRUE)
+.api_re_escape <- function(x) {
+  gsub("([.^$|()\\[\\]{}+*?\\\\])", "\\\\\\1", x, perl = TRUE)
+}
 
 #' One search column: `parts()` splits a value into its BM25 query and checks
 #'
@@ -213,37 +286,70 @@
 #' @noRd
 .api_search_entry <- function(fields, exact) {
   fts <- if (exact) "fts_main_oaapi_docs_exact" else "fts_main_oaapi_docs_stem"
-  text <- switch(fields,
+  text <- switch(
+    fields,
     "title,abstract" = "concat_ws(' ', oaapi_title, oaapi_abstract)",
     "title" = "coalesce(oaapi_title, '')",
     "abstract" = "coalesce(oaapi_abstract, '')"
   )
   regex <- function(re, con) {
-    paste0("regexp_matches(", text, ", ", DBI::dbQuoteLiteral(con, paste0("(?i)", re)), ")")
+    paste0(
+      "regexp_matches(",
+      text,
+      ", ",
+      DBI::dbQuoteLiteral(con, paste0("(?i)", re)),
+      ")"
+    )
   }
   list(
-    need = "id", sort = NULL, missing = NULL, search = TRUE,
+    need = "id",
+    sort = NULL,
+    missing = NULL,
+    search = TRUE,
     parts = function(op, v, con, column) {
       .api_op_has(op, column)
       p <- .api_search_parse(v, column, exact)
-      prox_words <- unlist(lapply(p$prox, function(x) strsplit(trimws(x$terms), "\\s+")))
-      terms <- unlist(c(p$words, strsplit(trimws(p$phrases), "\\s+"),
-                        prox_words[!grepl("[*?]", prox_words)]))
+      prox_words <- unlist(lapply(p$prox, function(x) {
+        strsplit(trimws(x$terms), "\\s+")
+      }))
+      terms <- unlist(c(
+        p$words,
+        strsplit(trimws(p$phrases), "\\s+"),
+        prox_words[!grepl("[*?]", prox_words)]
+      ))
       list(
         table = sub("^fts_main_", "", fts),
         bm25 = if (length(terms)) {
-          paste0(fts, ".match_bm25(oaapi_id, ",
-                 DBI::dbQuoteLiteral(con, paste(terms, collapse = " ")),
-                 ", fields := '", fields, "', conjunctive := 1)")
+          paste0(
+            fts,
+            ".match_bm25(oaapi_id, ",
+            DBI::dbQuoteLiteral(con, paste(terms, collapse = " ")),
+            ", fields := '",
+            fields,
+            "', conjunctive := 1)"
+          )
         },
         regex = {
           stem <- if (!exact) .api_stemmer(con)
           c(
-            vapply(p$phrases, function(ph) {
-              regex(paste0("\\b", .api_term_re(ph, stem), "\\b"), con)
-            }, ""),
-            vapply(p$wild, function(w) regex(paste0("\\b", .api_term_re(w), "\\b"), con), ""),
-            vapply(unlist(lapply(p$prox, .api_prox_re, stem = stem)), regex, "", con = con)
+            vapply(
+              p$phrases,
+              function(ph) {
+                regex(paste0("\\b", .api_term_re(ph, stem), "\\b"), con)
+              },
+              ""
+            ),
+            vapply(
+              p$wild,
+              function(w) regex(paste0("\\b", .api_term_re(w), "\\b"), con),
+              ""
+            ),
+            vapply(
+              unlist(lapply(p$prox, .api_prox_re, stem = stem)),
+              regex,
+              "",
+              con = con
+            )
           )
         }
       )
