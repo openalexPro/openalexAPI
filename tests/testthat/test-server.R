@@ -481,7 +481,7 @@ test_that("openalexPro downloads search results from the server", {
       sort(openalexEcosystemCore::eco_id_key(want)),
       label = via
     ) # openalexPro writes bare ids (STANDARD I1)
-    expect_true(all(!is.na(got$relevance_score)), label = via)
+    expect_true(!anyNA(got$relevance_score), label = via)
   }
 })
 

@@ -62,7 +62,7 @@
       }
       neg <- startsWith(value, "!")
       vals <- strsplit(sub("^!", "", value), "|", fixed = TRUE)[[1]]
-      if (!length(vals) || any(!nzchar(vals))) {
+      if (!length(vals) || !all(nzchar(vals))) {
         .api_abort(sprintf("Filter `%s` has an empty value.", p))
       }
       is_null <- tolower(vals) == "null"

@@ -114,7 +114,7 @@ test_that("IDs match in any form, on both sides", {
     "(SELECT id FROM works WHERE id LIKE 'http%' LIMIT 2)
                              UNION ALL (SELECT id FROM works WHERE id NOT LIKE 'http%' LIMIT 2)"
   )$id
-  expect_true(any(!grepl("/", ids)) && any(grepl("/", ids)))
+  expect_true(!all(grepl("/", ids)) && any(grepl("/", ids)))
   for (id in ids) {
     key <- toupper(sub("^.*/", "", id))
     for (form in c(key, tolower(key), paste0("https://openalex.org/", key))) {

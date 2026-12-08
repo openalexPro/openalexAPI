@@ -112,10 +112,9 @@ serve_corpus <- function(
     db = db,
     columns = columns,
     served = .api_served_columns(con),
-    links_served = grep(
+    links_served = grepv(
       "^oaapi_",
       DBI::dbGetQuery(con, "DESCRIBE links")$column_name,
-      value = TRUE,
       invert = TRUE
     ),
     root = root,

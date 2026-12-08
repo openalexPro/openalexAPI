@@ -205,7 +205,7 @@
   words <- strsplit(trimws(term), "\\s+")[[1]]
   wild <- grepl("[*?]", words)
   w <- words
-  if (!is.null(stem) && any(!wild)) {
+  if (!is.null(stem) && !all(wild)) {
     w[!wild] <- stem(words[!wild])
   }
   w <- .api_re_escape(w)

@@ -11,7 +11,7 @@ build <- function(ctx, form, page = NULL) {
   ctx$call(
     "OAQ.buildUrl",
     form,
-    if (is.null(page)) V8::JS("undefined") else page
+    page %||% V8::JS("undefined")
   )
 }
 query_of <- function(url) httr2::url_parse(paste0("http://x", url))$query

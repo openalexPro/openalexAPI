@@ -295,7 +295,7 @@ prepare_corpus <- function(
   rel <- substring(dirname(files), nchar(corpus) + 2L)
   parts <- strsplit(rel, "/", fixed = TRUE)
   out <- lapply(seq_along(files), function(i) {
-    kv <- grep("^[^=]+=", parts[[i]], value = TRUE)
+    kv <- grepv("^[^=]+=", parts[[i]])
     data.frame(
       file = rep(files[[i]], length(kv)),
       key = sub("=.*$", "", kv),

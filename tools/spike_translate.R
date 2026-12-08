@@ -129,8 +129,6 @@ leaves <- function(rows, depth = 0L, path = "") {
     })
   )
 }
-`%||%` <- function(x, y) if (is.null(x)) y else x
-
 res <- lapply(inputs, function(q) {
   message(q)
   translate(q)
