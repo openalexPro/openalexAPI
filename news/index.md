@@ -1,5 +1,35 @@
 # Changelog
 
+## openalexAPI 0.1.7
+
+- Agent skill `openalex-api` in `inst/skills` (STANDARD P11,
+  openalexPro/openalexPro_Ecosystem#7); install it with
+  `openalexEcosystemCore::skill_install(which = "packages")`.
+
+- Uses the shared helpers of openalexEcosystemCore
+  (openalexPro/openalexPro_Ecosystem#8), now a dependency. IDs written
+  `openalex:W…` now match like `W…` (in filters, single works and
+  `/links` ends); DOIs in requests are trimmed and accept `doi: 10.…`.
+  The cached database is rebuilt once (new layout version).
+
+- Follows STANDARD 0.2 (openalexPro/openalexPro_Ecosystem#8): corpora
+  may now carry bare OpenAlex IDs (`W…`); they are matched on the ID key
+  as before, so URL (0.1) and bare (0.2) corpora both work. Answers keep
+  OpenAlex URLs, as the OpenAlex API does.
+
+- Requires R \>= 4.5, the ecosystem minimum
+  (openalexPro/openalexPro_Ecosystem#8).
+
+- The abstract text is rebuilt from `abstract_inverted_index` with
+  `json_each()`, like
+  [`openalexPro::oa_works_abstract_sql()`](https://openalexpro.github.io/openalexPro/reference/oa_works_abstract_sql.html),
+  instead of a cast to `MAP`, which fails in DuckDB \>= 2.0 when
+  OpenAlex repeats a word as a key. Repeated keys were already merged
+  when a corpus was prepared, so the served data do not change, except
+  that an empty index ([`{}`](https://rdrr.io/r/base/Paren.html)) gives
+  no abstract text instead of an empty one. Cached databases are
+  rebuilt.
+
 ## openalexAPI 0.1.6
 
 - Status: beta (was alpha). openalexAPI is now on the openalexPro

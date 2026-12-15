@@ -69,8 +69,11 @@ Exported:
   (openalexPro) sends none, so HTML and JSON on one route would mislabel
   JSON and openalexPro would reject it.
 - **IDs match in any form**: `id_key()` / `doi_key()` SQL macros (R
-  twins `.api_id_key()`, `.api_doi_key()`), applied to both sides; no
-  assumption about the letter prefix (`wZ…` IDs).
+  twins
+  [`openalexEcosystemCore::eco_id_key()`](https://rdrr.io/pkg/openalexEcosystemCore/man/eco_id_key.html)
+  / `eco_normalize_doi()`), applied to both sides; no assumption about
+  the letter prefix (`wZ…` IDs). `id_key()` must stay identical to
+  `eco_id_key()` (also strips `openalex:`; a test checks both).
 - **The corpus**: all `*.parquet` below the folder, works files only
   (`id` + `title`/ `display_name`), `union_by_name`,
   `hive_partitioning = false`, deduplicated on `id_key(id)`. Partition
@@ -90,10 +93,10 @@ Exported:
 - **Links**: `links/` next to the corpus (STANDARD.md §7) -\> table
   `links` (DISTINCT over partitions; missing K1 columns added as NULL;
   empty table when there is none), ends matched by `link_key()` (DOI -\>
-  `doi:<doi_key>`, OpenAlex URL or bare ID -\> `id_key`, else as stored,
-  e.g. `zenodo:123`). Its files are part of the cache key. OpenAlex’s
-  `/query` does not translate `/links`, so `.api_links_where()` parses
-  `key:value` itself.
+  `doi:<doi_key>`, OpenAlex URL, `openalex:` or bare ID -\> `id_key`,
+  else as stored, e.g. `zenodo:123`; R twin `.api_link_key()`). Its
+  files are part of the cache key. OpenAlex’s `/query` does not
+  translate `/links`, so `.api_links_where()` parses `key:value` itself.
 - **`.api_build_version`** is part of the cache key: **bump it whenever
   `.api_build()` (or anything it creates) changes**, or users keep a
   stale cache.
@@ -123,9 +126,16 @@ Exported:
 
 ## DuckDB notes
 
-- Connections via `.api_con()` (`R/utils_duckdb.R`), which loads `json`
-  and `fts` explicitly: `autoinstall_known_extensions` is FALSE, so
-  autoloading fails on fresh CI runners.
+- Connections via `.api_con()` (`R/utils_duckdb.R`):
+  [`openalexEcosystemCore::eco_con()`](https://rdrr.io/pkg/openalexEcosystemCore/man/eco_con.html)
+  with `json` and `fts` loaded explicitly
+  (`autoinstall_known_extensions` is FALSE, so autoloading fails on
+  fresh CI runners), `preserve_order = TRUE` (DuckDB’s default), plus
+  the macros.
+- Shared helpers come from openalexEcosystemCore (Imports, `Remotes:` to
+  the ecosystem repo), called as `openalexEcosystemCore::eco_*()`:
+  `eco_sql_list()`, `eco_id_key()`, `eco_normalize_doi()`,
+  `standard_link_columns()`.
 - Lambdas use the new syntax `lambda x: …`; the arrow form `x -> …` is
   an error in duckdb 2.0.
 - `SELECT * EXCLUDE (...) REPLACE (...)`: EXCLUDE comes first.

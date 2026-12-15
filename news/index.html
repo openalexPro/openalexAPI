@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">openalexAPI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.6</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.7</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -31,9 +31,17 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/openalexPro/openalexAPI/blob/v0.1.6/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/openalexPro/openalexAPI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.1.7" id="openalexapi-017">openalexAPI 0.1.7<a class="anchor" aria-label="anchor" href="#openalexapi-017"></a></h2>
+<ul><li><p>Agent skill <code>openalex-api</code> in <code>inst/skills</code> (STANDARD P11, openalexPro/openalexPro_Ecosystem#7); install it with <code>openalexEcosystemCore::skill_install(which = "packages")</code>.</p></li>
+<li><p>Uses the shared helpers of openalexEcosystemCore (openalexPro/openalexPro_Ecosystem#8), now a dependency. IDs written <code>openalex:W…</code> now match like <code>W…</code> (in filters, single works and <code>/links</code> ends); DOIs in requests are trimmed and accept <code>doi: 10.…</code>. The cached database is rebuilt once (new layout version).</p></li>
+<li><p>Follows STANDARD 0.2 (openalexPro/openalexPro_Ecosystem#8): corpora may now carry bare OpenAlex IDs (<code>W…</code>); they are matched on the ID key as before, so URL (0.1) and bare (0.2) corpora both work. Answers keep OpenAlex URLs, as the OpenAlex API does.</p></li>
+<li><p>Requires R &gt;= 4.5, the ecosystem minimum (openalexPro/openalexPro_Ecosystem#8).</p></li>
+<li><p>The abstract text is rebuilt from <code>abstract_inverted_index</code> with <code>json_each()</code>, like <code><a href="https://openalexpro.github.io/openalexPro/reference/oa_works_abstract_sql.html" class="external-link">openalexPro::oa_works_abstract_sql()</a></code>, instead of a cast to <code>MAP</code>, which fails in DuckDB &gt;= 2.0 when OpenAlex repeats a word as a key. Repeated keys were already merged when a corpus was prepared, so the served data do not change, except that an empty index (<code><a href="https://rdrr.io/r/base/Paren.html" class="external-link">{}</a></code>) gives no abstract text instead of an empty one. Cached databases are rebuilt.</p></li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.6" id="openalexapi-016">openalexAPI 0.1.6<a class="anchor" aria-label="anchor" href="#openalexapi-016"></a></h2>
 <ul><li><p>Status: beta (was alpha). openalexAPI is now on the openalexPro r-universe: <code>install.packages("openalexAPI", repos = c("https://openalexpro.r-universe.dev", "https://cloud.r-project.org"))</code>.</p></li>
