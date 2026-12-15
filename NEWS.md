@@ -1,4 +1,4 @@
-# openalexAPI (development version)
+# openalexAPI 0.1.7
 
 * Agent skill `openalex-api` in `inst/skills` (STANDARD P11, openalexPro/openalexPro_Ecosystem#7); install it with `openalexEcosystemCore::skill_install(which = "packages")`.
 
