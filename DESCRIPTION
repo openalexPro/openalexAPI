@@ -39,7 +39,7 @@ Suggests:
     withr
 VignetteBuilder: quarto
 Remotes:
-    openalexEcosystemCore=openalexPro/openalexPro_Ecosystem/pkg/openalexEcosystemCore
+    openalexPro/openalexEcosystemCore
 Config/testthat/edition: 3
 Config/openalexPro/standard: 0.2
 Roxygen: list(markdown = TRUE)
