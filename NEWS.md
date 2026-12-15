@@ -1,5 +1,12 @@
 # openalexAPI (development version)
 
+- The abstract text is rebuilt from `abstract_inverted_index` with
+  `json_each()`, like `openalexPro::oa_works_abstract_sql()`, instead of a cast
+  to `MAP`, which fails in DuckDB >= 2.0 when OpenAlex repeats a word as a key.
+  Repeated keys were already merged when a corpus was prepared, so the
+  served data do not change, except that an empty index (`{}`) gives no
+  abstract text instead of an empty one. Cached databases are rebuilt.
+
 # openalexAPI 0.1.6
 
 - Status: beta (was alpha). openalexAPI is now on the openalexPro r-universe:
