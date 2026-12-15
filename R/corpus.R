@@ -33,15 +33,23 @@ prepare_corpus <- function(
   cache_dir = file.path(dirname(corpus), "API")
 ) {
   corpus <- normalizePath(corpus, mustWork = TRUE)
-  files <- list.files(corpus, "\\.parquet$", recursive = TRUE, full.names = TRUE)
+  files <- list.files(
+    corpus,
+    "\\.parquet$",
+    recursive = TRUE,
+    full.names = TRUE
+  )
   if (!length(files)) {
     stop("No Parquet files found in `", corpus, "`.", call. = FALSE)
   }
   links <- .api_links_files(corpus)
   info <- file.info(c(files, links))
-  key <- .api_md5(c(.api_build_version, corpus,
-                    # whole seconds: image layers and some file systems drop the fraction
-                    paste(c(files, links), info$size, floor(as.numeric(info$mtime)))))
+  key <- .api_md5(c(
+    .api_build_version,
+    corpus,
+    # whole seconds: image layers and some file systems drop the fraction
+    paste(c(files, links), info$size, floor(as.numeric(info$mtime)))
+  ))
   # one prefix per corpus, so the databases of older states can be found and removed
   prefix <- paste0("oaapi_", substr(.api_md5(corpus), 1, 8), "_")
   db <- file.path(cache_dir, paste0(prefix, key, ".duckdb"))
@@ -55,15 +63,26 @@ prepare_corpus <- function(
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
   .api_build(con, files, corpus)
   .api_build_links(con, links)
-  DBI::dbExecute(con, "CREATE TABLE oaapi_meta (corpus VARCHAR, built TIMESTAMP)")
-  DBI::dbExecute(con, paste0(
-    "INSERT INTO oaapi_meta VALUES (", DBI::dbQuoteLiteral(con, corpus), ", now())"
-  ))
+  DBI::dbExecute(
+    con,
+    "CREATE TABLE oaapi_meta (corpus VARCHAR, built TIMESTAMP)"
+  )
+  DBI::dbExecute(
+    con,
+    paste0(
+      "INSERT INTO oaapi_meta VALUES (",
+      DBI::dbQuoteLiteral(con, corpus),
+      ", now())"
+    )
+  )
   DBI::dbDisconnect(con, shutdown = TRUE)
   on.exit()
   file.rename(tmp, db)
-  old <- list.files(cache_dir, paste0("^", prefix, "[0-9a-f]{32}\\.duckdb(\\.wal)?$"),
-                    full.names = TRUE)
+  old <- list.files(
+    cache_dir,
+    paste0("^", prefix, "[0-9a-f]{32}\\.duckdb(\\.wal)?$"),
+    full.names = TRUE
+  )
   unlink(setdiff(old, c(db, paste0(db, ".wal"))))
   invisible(db)
 }
@@ -72,7 +91,7 @@ prepare_corpus <- function(
 #' a version with another layout is rebuilt. Bump it when `.api_build()` changes.
 #' @keywords internal
 #' @noRd
-.api_build_version <- "9"
+.api_build_version <- "10"
 
 #' Columns added by openalexPro or a query, not OpenAlex fields: never served
 #' @keywords internal
@@ -86,7 +105,8 @@ prepare_corpus <- function(
   wf <- .api_works_files(con, files)
   files <- wf$files
   src <- paste0(
-    "read_parquet(", .api_sql_list(con, files),
+    "read_parquet(",
+    openalexEcosystemCore::eco_sql_list(files, paths = TRUE),
     ", union_by_name = true, hive_partitioning = false)"
   )
   desc <- DBI::dbGetQuery(con, paste("DESCRIBE SELECT * FROM", src))
@@ -102,16 +122,30 @@ prepare_corpus <- function(
   DBI::dbExecute(con, "SET preserve_insertion_order = false")
   # the window function keeps whole rows in memory (9.6 million snapshot works
   # ran out of 29 GB), so deduplicate only when there are duplicates
-  dups <- DBI::dbGetQuery(con, paste(
-    "SELECT count(*) - count(DISTINCT id_key(id)) AS n FROM", src, "WHERE id IS NOT NULL"
-  ))$n > 0
+  dups <- DBI::dbGetQuery(
+    con,
+    paste(
+      "SELECT count(*) - count(DISTINCT id_key(id)) AS n FROM",
+      src,
+      "WHERE id IS NOT NULL"
+    )
+  )$n >
+    0
   # the snapshot stores the inverted index as a JSON string (cast in `casts`)
   aii_text <- has("abstract_inverted_index") &&
-    !grepl("^MAP\\(", desc$column_type[desc$column_name == "abstract_inverted_index"])
+    !grepl(
+      "^MAP\\(",
+      desc$column_type[desc$column_name == "abstract_inverted_index"]
+    )
   abstract_text <- if (has("abstract")) {
     "abstract"
   } else if (aii_text) {
-    gsub("abstract_inverted_index", .api_aii_cast, .api_abstract_sql, fixed = TRUE)
+    gsub(
+      "abstract_inverted_index",
+      .api_aii_cast,
+      .api_abstract_sql,
+      fixed = TRUE
+    )
   } else if (has("abstract_inverted_index")) {
     .api_abstract_sql
   } else {
@@ -120,27 +154,63 @@ prepare_corpus <- function(
   # publishers (host organization lineage) with their names, for group_by
   pl <- desc$column_type[desc$column_name == "primary_location"]
   lin <- "primary_location.source.host_organization_lineage"
-  publishers <- if (length(pl) && grepl("host_organization_lineage_names", pl, fixed = TRUE)) {
-    paste0("list_transform(generate_series(1, coalesce(len(", lin, "), 0)), lambda i: ",
-           "{'id': ", lin, "[i], 'name': primary_location.source.host_organization_lineage_names[i]})")
-  } else if (length(pl) && grepl("host_organization_lineage", pl, fixed = TRUE)) {
-    paste0("list_transform(", lin, ", lambda x: {'id': x, 'name': NULL::VARCHAR})")
+  publishers <- if (
+    length(pl) && grepl("host_organization_lineage_names", pl, fixed = TRUE)
+  ) {
+    paste0(
+      "list_transform(generate_series(1, coalesce(len(",
+      lin,
+      "), 0)), lambda i: ",
+      "{'id': ",
+      lin,
+      "[i], 'name': primary_location.source.host_organization_lineage_names[i]})"
+    )
+  } else if (
+    length(pl) && grepl("host_organization_lineage", pl, fixed = TRUE)
+  ) {
+    paste0(
+      "list_transform(",
+      lin,
+      ", lambda x: {'id': x, 'name': NULL::VARCHAR})"
+    )
   } else {
     "NULL::STRUCT(id VARCHAR, name VARCHAR)[]"
   }
-  DBI::dbExecute(con, paste0(
-    "CREATE TABLE works AS SELECT * ", casts, ", ",
-    publishers, " AS oaapi_publishers, ",
-    "id_key(id) AS oaapi_id, ",
-    if (has("doi")) "doi_key(doi)" else "NULL::VARCHAR", " AS oaapi_doi, ",
-    if (has("referenced_works")) "list_transform(referenced_works, lambda x: id_key(x))" else
-      "NULL::VARCHAR[]", " AS oaapi_refs, ",
-    abstract_text, " AS oaapi_abstract, ",
-    if (has("title")) "title" else if (has("display_name")) "display_name" else "NULL::VARCHAR",
-    " AS oaapi_title ",
-    "FROM ", src, " WHERE id IS NOT NULL ",
-    if (dups) "QUALIFY row_number() OVER (PARTITION BY id_key(id) ORDER BY id) = 1"
-  ))
+  DBI::dbExecute(
+    con,
+    paste0(
+      "CREATE TABLE works AS SELECT * ",
+      casts,
+      ", ",
+      publishers,
+      " AS oaapi_publishers, ",
+      "id_key(id) AS oaapi_id, ",
+      if (has("doi")) "doi_key(doi)" else "NULL::VARCHAR",
+      " AS oaapi_doi, ",
+      if (has("referenced_works")) {
+        "list_transform(referenced_works, lambda x: id_key(x))"
+      } else {
+        "NULL::VARCHAR[]"
+      },
+      " AS oaapi_refs, ",
+      abstract_text,
+      " AS oaapi_abstract, ",
+      if (has("title")) {
+        "title"
+      } else if (has("display_name")) {
+        "display_name"
+      } else {
+        "NULL::VARCHAR"
+      },
+      " AS oaapi_title ",
+      "FROM ",
+      src,
+      " WHERE id IS NOT NULL ",
+      if (dups) {
+        "QUALIFY row_number() OVER (PARTITION BY id_key(id) ORDER BY id) = 1"
+      }
+    )
+  )
   if (!has("abstract_inverted_index")) {
     .api_add_inverted_index(con)
   }
@@ -156,16 +226,13 @@ prepare_corpus <- function(
 #' @keywords internal
 #' @noRd
 .api_links_files <- function(corpus) {
-  list.files(file.path(dirname(corpus), "links"), "\\.parquet$", recursive = TRUE,
-             full.names = TRUE)
+  list.files(
+    file.path(dirname(corpus), "links"),
+    "\\.parquet$",
+    recursive = TRUE,
+    full.names = TRUE
+  )
 }
-
-#' Columns every link table has (STANDARD.md K1)
-#' @keywords internal
-#' @noRd
-.api_links_columns <- c(origin = "VARCHAR", target = "VARCHAR", link_type = "VARCHAR",
-                        relation = "VARCHAR", origin_in_corpus = "BOOLEAN",
-                        target_in_corpus = "BOOLEAN")
 
 #' Build the `links` table: all link rows (repeats across partitions removed),
 #' plus `oaapi_origin` / `oaapi_target` for matching ends in any form
@@ -175,25 +242,46 @@ prepare_corpus <- function(
 #' @keywords internal
 #' @noRd
 .api_build_links <- function(con, files) {
-  std <- paste0("NULL::", .api_links_columns, " AS ", names(.api_links_columns))
+  cols_std <- openalexEcosystemCore::standard_link_columns()
+  std <- paste0("NULL::", cols_std, " AS ", names(cols_std))
   if (!length(files)) {
-    DBI::dbExecute(con, paste("CREATE TABLE links AS SELECT", paste(std, collapse = ", "),
-                              "WHERE false"))
+    DBI::dbExecute(
+      con,
+      paste(
+        "CREATE TABLE links AS SELECT",
+        paste(std, collapse = ", "),
+        "WHERE false"
+      )
+    )
   } else {
-    src <- paste0("read_parquet(", .api_sql_list(con, files),
-                  ", union_by_name = true, hive_partitioning = false)")
-    cols <- DBI::dbGetQuery(con, paste("DESCRIBE SELECT * FROM", src))$column_name
-    add <- std[!names(.api_links_columns) %in% cols]
-    DBI::dbExecute(con, paste0(
-      "CREATE TABLE links AS SELECT DISTINCT *", if (length(add)) paste0(", ", add, collapse = ""),
-      " FROM ", src
-    ))
+    src <- paste0(
+      "read_parquet(",
+      openalexEcosystemCore::eco_sql_list(files, paths = TRUE),
+      ", union_by_name = true, hive_partitioning = false)"
+    )
+    cols <- DBI::dbGetQuery(
+      con,
+      paste("DESCRIBE SELECT * FROM", src)
+    )$column_name
+    add <- std[!names(cols_std) %in% cols]
+    DBI::dbExecute(
+      con,
+      paste0(
+        "CREATE TABLE links AS SELECT DISTINCT *",
+        if (length(add)) paste0(", ", add, collapse = ""),
+        " FROM ",
+        src
+      )
+    )
   }
-  DBI::dbExecute(con, paste(
-    "ALTER TABLE links ADD COLUMN oaapi_origin VARCHAR;",
-    "ALTER TABLE links ADD COLUMN oaapi_target VARCHAR;",
-    "UPDATE links SET oaapi_origin = link_key(origin), oaapi_target = link_key(target)"
-  ))
+  DBI::dbExecute(
+    con,
+    paste(
+      "ALTER TABLE links ADD COLUMN oaapi_origin VARCHAR;",
+      "ALTER TABLE links ADD COLUMN oaapi_target VARCHAR;",
+      "UPDATE links SET oaapi_origin = link_key(origin), oaapi_target = link_key(target)"
+    )
+  )
   invisible(con)
 }
 
@@ -207,9 +295,12 @@ prepare_corpus <- function(
   rel <- substring(dirname(files), nchar(corpus) + 2L)
   parts <- strsplit(rel, "/", fixed = TRUE)
   out <- lapply(seq_along(files), function(i) {
-    kv <- grep("^[^=]+=", parts[[i]], value = TRUE)
-    data.frame(file = rep(files[[i]], length(kv)), key = sub("=.*$", "", kv),
-               value = vapply(sub("^[^=]+=", "", kv), utils::URLdecode, ""))
+    kv <- grepv("^[^=]+=", parts[[i]])
+    data.frame(
+      file = rep(files[[i]], length(kv)),
+      key = sub("=.*$", "", kv),
+      value = vapply(sub("^[^=]+=", "", kv), utils::URLdecode, "")
+    )
   })
   out <- do.call(rbind, out)
   rownames(out) <- NULL
@@ -224,22 +315,34 @@ prepare_corpus <- function(
 #' @keywords internal
 #' @noRd
 .api_add_partitions <- function(con, files, corpus) {
-  DBI::dbExecute(con, "ALTER TABLE works ADD COLUMN oaapi_partitions MAP(VARCHAR, VARCHAR[])")
+  DBI::dbExecute(
+    con,
+    "ALTER TABLE works ADD COLUMN oaapi_partitions MAP(VARCHAR, VARCHAR[])"
+  )
   pk <- .api_partition_keys(files, corpus)
-  if (!nrow(pk)) return(invisible(con))
+  if (!nrow(pk)) {
+    return(invisible(con))
+  }
+  # read_parquet() gets the paths with `/` (eco_sql_list(paths = TRUE)), so its
+  # `filename` has `/` too, also on Windows: join on the same form
+  pk$file <- gsub("\\", "/", pk$file, fixed = TRUE)
   DBI::dbWriteTable(con, "oaapi_pk", pk, temporary = TRUE)
   on.exit(DBI::dbExecute(con, "DROP TABLE IF EXISTS oaapi_pk"), add = TRUE)
   # ponytail: groups all (id, key, value) rows in one aggregate; fine for project corpora
-  DBI::dbExecute(con, paste0(
-    "UPDATE works SET oaapi_partitions = p.m FROM (",
-    "  SELECT i, map_from_entries(list({key: key, value: v} ORDER BY key)) AS m FROM (",
-    "    SELECT id_key(f.id) AS i, pk.key, list(DISTINCT pk.value ORDER BY pk.value) AS v",
-    "    FROM read_parquet(", .api_sql_list(con, unique(pk$file)),
-    "      , union_by_name = true, hive_partitioning = false, filename = 'oaapi_file') f",
-    "    JOIN oaapi_pk pk ON pk.file = f.oaapi_file WHERE f.id IS NOT NULL",
-    "    GROUP BY ALL) GROUP BY i",
-    ") p WHERE works.oaapi_id = p.i"
-  ))
+  DBI::dbExecute(
+    con,
+    paste0(
+      "UPDATE works SET oaapi_partitions = p.m FROM (",
+      "  SELECT i, map_from_entries(list({key: key, value: v} ORDER BY key)) AS m FROM (",
+      "    SELECT id_key(f.id) AS i, pk.key, list(DISTINCT pk.value ORDER BY pk.value) AS v",
+      "    FROM read_parquet(",
+      openalexEcosystemCore::eco_sql_list(unique(pk$file), paths = TRUE),
+      "      , union_by_name = true, hive_partitioning = false, filename = 'oaapi_file') f",
+      "    JOIN oaapi_pk pk ON pk.file = f.oaapi_file WHERE f.id IS NOT NULL",
+      "    GROUP BY ALL) GROUP BY i",
+      ") p WHERE works.oaapi_id = p.i"
+    )
+  )
   invisible(con)
 }
 
@@ -247,12 +350,17 @@ prepare_corpus <- function(
 #' @keywords internal
 #' @noRd
 .api_partitions <- function(con) {
-  d <- DBI::dbGetQuery(con, paste(
-    "SELECT key, value, count(*) AS n FROM (SELECT e.key AS key, unnest(e.value) AS value",
-    "FROM (SELECT unnest(map_entries(oaapi_partitions)) AS e FROM works))",
-    "GROUP BY ALL ORDER BY key, value"
-  ))
-  if (!nrow(d)) return(stats::setNames(list(), character()))
+  d <- DBI::dbGetQuery(
+    con,
+    paste(
+      "SELECT key, value, count(*) AS n FROM (SELECT e.key AS key, unnest(e.value) AS value",
+      "FROM (SELECT unnest(map_entries(oaapi_partitions)) AS e FROM works))",
+      "GROUP BY ALL ORDER BY key, value"
+    )
+  )
+  if (!nrow(d)) {
+    return(stats::setNames(list(), character()))
+  }
   lapply(split(d, d$key), function(x) as.list(stats::setNames(x$n, x$value)))
 }
 
@@ -267,16 +375,29 @@ prepare_corpus <- function(
 .api_add_fts <- function(con) {
   for (kind in c("stem", "exact")) {
     tbl <- paste0("oaapi_docs_", kind)
-    DBI::dbExecute(con, paste0(
-      "CREATE TABLE ", tbl, " AS SELECT oaapi_id, oaapi_title AS title, ",
-      "oaapi_abstract AS abstract FROM works"
-    ))
-    DBI::dbExecute(con, paste0(
-      "PRAGMA create_fts_index('", tbl, "', 'oaapi_id', 'title', 'abstract', ",
-      if (kind == "stem") "stemmer = 'porter', stopwords = 'english'" else
-        "stemmer = 'none', stopwords = 'none'",
-      ")"
-    ))
+    DBI::dbExecute(
+      con,
+      paste0(
+        "CREATE TABLE ",
+        tbl,
+        " AS SELECT oaapi_id, oaapi_title AS title, ",
+        "oaapi_abstract AS abstract FROM works"
+      )
+    )
+    DBI::dbExecute(
+      con,
+      paste0(
+        "PRAGMA create_fts_index('",
+        tbl,
+        "', 'oaapi_id', 'title', 'abstract', ",
+        if (kind == "stem") {
+          "stemmer = 'porter', stopwords = 'english'"
+        } else {
+          "stemmer = 'none', stopwords = 'none'"
+        },
+        ")"
+      )
+    )
   }
   invisible(con)
 }
@@ -289,22 +410,43 @@ prepare_corpus <- function(
 #' @noRd
 .api_works_files <- function(con, files) {
   schemas <- lapply(files, function(f) {
-    DBI::dbGetQuery(con, paste0(
-      "DESCRIBE SELECT * FROM read_parquet(", DBI::dbQuoteLiteral(con, f), ")"
-    ))[, c("column_name", "column_type")]
+    DBI::dbGetQuery(
+      con,
+      paste0(
+        "DESCRIBE SELECT * FROM read_parquet(",
+        DBI::dbQuoteLiteral(con, f),
+        ")"
+      )
+    )[, c("column_name", "column_type")]
   })
-  is_works <- vapply(schemas, function(d) {
-    "id" %in% d$column_name && any(c("title", "display_name") %in% d$column_name)
-  }, TRUE)
+  is_works <- vapply(
+    schemas,
+    function(d) {
+      "id" %in%
+        d$column_name &&
+        any(c("title", "display_name") %in% d$column_name)
+    },
+    TRUE
+  )
   if (!any(is_works)) {
-    stop("None of the Parquet files holds works (columns `id` and `title` or ",
-         "`display_name`).", call. = FALSE)
+    stop(
+      "None of the Parquet files holds works (columns `id` and `title` or ",
+      "`display_name`).",
+      call. = FALSE
+    )
   }
   if (!all(is_works)) {
-    message("Skipping ", sum(!is_works), " Parquet file(s) that hold no works, e.g. ",
-            files[!is_works][[1]])
+    message(
+      "Skipping ",
+      sum(!is_works),
+      " Parquet file(s) that hold no works, e.g. ",
+      files[!is_works][[1]]
+    )
   }
-  list(files = files[is_works], types = unique(do.call(rbind, schemas[is_works])))
+  list(
+    files = files[is_works],
+    types = unique(do.call(rbind, schemas[is_works]))
+  )
 }
 
 #' Columns the filters compare as numbers, dates or booleans, and the types
@@ -312,9 +454,18 @@ prepare_corpus <- function(
 #' @keywords internal
 #' @noRd
 .api_column_types <- list(
-  publication_year = c("INTEGER", "^(TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT|U(TINY|SMALL|BIG)?INT(EGER)?)$"),
-  cited_by_count = c("BIGINT", "^(TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT|U(TINY|SMALL|BIG)?INT(EGER)?)$"),
-  fwci = c("DOUBLE", "^(TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT|FLOAT|DOUBLE|DECIMAL.*)$"),
+  publication_year = c(
+    "INTEGER",
+    "^(TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT|U(TINY|SMALL|BIG)?INT(EGER)?)$"
+  ),
+  cited_by_count = c(
+    "BIGINT",
+    "^(TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT|U(TINY|SMALL|BIG)?INT(EGER)?)$"
+  ),
+  fwci = c(
+    "DOUBLE",
+    "^(TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT|FLOAT|DOUBLE|DECIMAL.*)$"
+  ),
   publication_date = c("DATE", "^(DATE|TIMESTAMP.*)$"),
   is_retracted = c("BOOLEAN", "^BOOLEAN$"),
   is_paratext = c("BOOLEAN", "^BOOLEAN$"),
@@ -336,16 +487,25 @@ prepare_corpus <- function(
   kind <- types$column_type
   repeat {
     k <- gsub("\\([^()]*\\)", "", kind)
-    if (identical(k, kind)) break
+    if (identical(k, kind)) {
+      break
+    }
     kind <- k
   }
   kinds <- unique(data.frame(column_name = types$column_name, kind = kind))
   n <- table(kinds$column_name)
   mixed <- names(n)[n > 1]
   for (col in mixed) {
-    message("Column `", col, "` has different types in different files (",
-            paste(unique(types$column_type[types$column_name == col]), collapse = ", "),
-            "); they are read as one common type.")
+    message(
+      "Column `",
+      col,
+      "` has different types in different files (",
+      paste(
+        unique(types$column_type[types$column_name == col]),
+        collapse = ", "
+      ),
+      "); they are read as one common type."
+    )
   }
   invisible(mixed)
 }
@@ -362,22 +522,53 @@ prepare_corpus <- function(
   for (col in intersect(names(.api_column_types), desc$column_name)) {
     want <- .api_column_types[[col]]
     type <- desc$column_type[desc$column_name == col]
-    if (grepl(want[[2]], type)) next
+    if (grepl(want[[2]], type)) {
+      next
+    }
     q <- DBI::dbQuoteIdentifier(con, col)
     # a MAP is read from text as JSON (DuckDB's own text form of a MAP differs)
-    if (startsWith(want[[1]], "MAP")) q <- paste0("TRY_CAST(", q, " AS JSON)")
+    if (startsWith(want[[1]], "MAP")) {
+      q <- paste0("TRY_CAST(", q, " AS JSON)")
+    }
     bad <- if (startsWith(want[[1]], "MAP")) {
       paste0("NOT json_valid(", DBI::dbQuoteIdentifier(con, col), ")")
     } else {
       paste0("TRY_CAST(", q, " AS ", want[[1]], ") IS NULL")
     }
-    lost <- DBI::dbGetQuery(con, paste0(
-      "SELECT count(*) AS n FROM ", src, " WHERE ", q, " IS NOT NULL AND ", bad
-    ))$n
-    message("Column `", col, "` is read as ", type, "; converted back to ", want[[1]],
-            if (lost > 0) paste0(" (", lost, " value(s) could not be read and are missing)"),
-            ".")
-    out <- c(out, paste0("TRY_CAST(", q, " AS ", want[[1]], ") AS ", DBI::dbQuoteIdentifier(con, col)))
+    lost <- DBI::dbGetQuery(
+      con,
+      paste0(
+        "SELECT count(*) AS n FROM ",
+        src,
+        " WHERE ",
+        q,
+        " IS NOT NULL AND ",
+        bad
+      )
+    )$n
+    message(
+      "Column `",
+      col,
+      "` is read as ",
+      type,
+      "; converted back to ",
+      want[[1]],
+      if (lost > 0) {
+        paste0(" (", lost, " value(s) could not be read and are missing)")
+      },
+      "."
+    )
+    out <- c(
+      out,
+      paste0(
+        "TRY_CAST(",
+        q,
+        " AS ",
+        want[[1]],
+        ") AS ",
+        DBI::dbQuoteIdentifier(con, col)
+      )
+    )
   }
   if (length(out)) paste0("REPLACE (", paste(out, collapse = ", "), ")") else ""
 }
@@ -412,25 +603,37 @@ prepare_corpus <- function(
 #' @keywords internal
 #' @noRd
 .api_merge_duplicate_keys <- function(con, src) {
-  DBI::dbExecute(con, paste0(
-    "CREATE TEMP TABLE oaapi_dup AS ",
-    "SELECT i, map_from_entries(list({key: k, value: p})) AS m FROM (",
-    "  SELECT id_key(s.id) AS i, e.key AS k, ",
-    "    list_sort(list_distinct(flatten(list(CAST(e.value AS BIGINT[]))))) AS p ",
-    "  FROM (SELECT id, abstract_inverted_index AS j FROM ", src,
-    "        WHERE id IS NOT NULL AND json_valid(abstract_inverted_index) AND ",
-    .api_aii_cast, " IS NULL) s, json_each(s.j) e ",
-    "  GROUP BY ALL) GROUP BY i"
-  ))
+  DBI::dbExecute(
+    con,
+    paste0(
+      "CREATE TEMP TABLE oaapi_dup AS ",
+      "SELECT i, map_from_entries(list({key: k, value: p})) AS m FROM (",
+      "  SELECT id_key(s.id) AS i, e.key AS k, ",
+      "    list_sort(list_distinct(flatten(list(CAST(e.value AS BIGINT[]))))) AS p ",
+      "  FROM (SELECT id, abstract_inverted_index AS j FROM ",
+      src,
+      "        WHERE id IS NOT NULL AND json_valid(abstract_inverted_index) AND ",
+      .api_aii_cast,
+      " IS NULL) s, json_each(s.j) e ",
+      "  GROUP BY ALL) GROUP BY i"
+    )
+  )
   on.exit(DBI::dbExecute(con, "DROP TABLE IF EXISTS oaapi_dup"), add = TRUE)
-  DBI::dbExecute(con, paste0(
-    "UPDATE works SET abstract_inverted_index = oaapi_dup.m FROM oaapi_dup ",
-    "WHERE works.oaapi_id = oaapi_dup.i AND works.abstract_inverted_index IS NULL"
-  ))
-  DBI::dbExecute(con, paste0(
-    "UPDATE works SET oaapi_abstract = ", .api_abstract_sql,
-    " WHERE oaapi_id IN (SELECT i FROM oaapi_dup)"
-  ))
+  DBI::dbExecute(
+    con,
+    paste0(
+      "UPDATE works SET abstract_inverted_index = oaapi_dup.m FROM oaapi_dup ",
+      "WHERE works.oaapi_id = oaapi_dup.i AND works.abstract_inverted_index IS NULL"
+    )
+  )
+  DBI::dbExecute(
+    con,
+    paste0(
+      "UPDATE works SET oaapi_abstract = ",
+      .api_abstract_sql,
+      " WHERE oaapi_id IN (SELECT i FROM oaapi_dup)"
+    )
+  )
   invisible(con)
 }
 
@@ -442,7 +645,9 @@ prepare_corpus <- function(
 #' @keywords internal
 #' @noRd
 .api_add_inverted_index <- function(con) {
-  DBI::dbExecute(con, "
+  DBI::dbExecute(
+    con,
+    "
     CREATE TEMP TABLE oaapi_aii AS
     SELECT oaapi_id,
            map_from_entries(list({'k': w, 'v': pos} ORDER BY w)) AS aii
@@ -455,11 +660,18 @@ prepare_corpus <- function(
       )
       GROUP BY oaapi_id, w
     )
-    GROUP BY oaapi_id")
-  DBI::dbExecute(con, "ALTER TABLE works ADD COLUMN abstract_inverted_index MAP(VARCHAR, BIGINT[])")
-  DBI::dbExecute(con, "
+    GROUP BY oaapi_id"
+  )
+  DBI::dbExecute(
+    con,
+    "ALTER TABLE works ADD COLUMN abstract_inverted_index MAP(VARCHAR, BIGINT[])"
+  )
+  DBI::dbExecute(
+    con,
+    "
     UPDATE works SET abstract_inverted_index = oaapi_aii.aii
-    FROM oaapi_aii WHERE works.oaapi_id = oaapi_aii.oaapi_id")
+    FROM oaapi_aii WHERE works.oaapi_id = oaapi_aii.oaapi_id"
+  )
   invisible(con)
 }
 
@@ -486,11 +698,4 @@ prepare_corpus <- function(
   on.exit(unlink(f))
   writeLines(x, f, useBytes = TRUE)
   unname(tools::md5sum(f))
-}
-
-#' A SQL list literal of strings: `['a', 'b']`
-#' @keywords internal
-#' @noRd
-.api_sql_list <- function(con, x) {
-  paste0("[", paste(DBI::dbQuoteLiteral(con, x), collapse = ", "), "]")
 }

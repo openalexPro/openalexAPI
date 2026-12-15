@@ -17,12 +17,13 @@ BugReports: https://github.com/openalexPro/openalexAPI/issues
 Additional_repositories: https://openalexpro.r-universe.dev
 Encoding: UTF-8
 Depends:
-    R (>= 4.1.0)
+    R (>= 4.5)
 Imports:
     DBI,
     duckdb,
     httr2,
     jsonlite,
+    openalexEcosystemCore,
     plumber2
 Suggests:
     callr,
@@ -37,7 +38,9 @@ Suggests:
     vcr,
     withr
 VignetteBuilder: quarto
+Remotes:
+    openalexPro/openalexEcosystemCore
 Config/testthat/edition: 3
-Config/openalexPro/standard: 0.1
+Config/openalexPro/standard: 0.2
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.1

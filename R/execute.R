@@ -17,10 +17,17 @@
 #' @keywords internal
 #' @noRd
 .api_int <- function(x, name, default, min = 1L, max = .Machine$integer.max) {
-  if (is.null(x)) return(default)
+  if (is.null(x)) {
+    return(default)
+  }
   v <- suppressWarnings(as.integer(x))
   if (length(v) != 1L || is.na(v) || v < min || v > max) {
-    .api_abort(sprintf("`%s` must be a whole number from %d to %d.", name, min, max))
+    .api_abort(sprintf(
+      "`%s` must be a whole number from %d to %d.",
+      name,
+      min,
+      max
+    ))
   }
   v
 }
@@ -44,7 +51,9 @@
   drop_temp <- .api_run_prelude(con, sql) # search terms, computed once
   on.exit(drop_temp(), add = TRUE)
   if (!is.null(sql$group)) {
-    if (!is.null(oqo$sample)) .api_abort("`sample` cannot be combined with `group_by`.")
+    if (!is.null(oqo$sample)) {
+      .api_abort("`sample` cannot be combined with `group_by`.")
+    }
     return(.api_execute_groups(ctx, oqo, sql, view, oql, t0))
   }
 
@@ -58,11 +67,18 @@
     # seed (derived from the query when none is given), rows in a fixed order,
     # and one thread (DuckDB repeats a seeded sample only single-threaded)
     n <- .api_int(oqo$sample, "sample", NA_integer_)
-    seed <- oqo$seed %||% .api_json(oqo[setdiff(names(oqo), c("sort_by", "seed"))])
+    seed <- oqo$seed %||%
+      .api_json(oqo[setdiff(names(oqo), c("sort_by", "seed"))])
     seed <- strtoi(substr(.api_md5(as.character(seed)), 1, 7), 16L)
-    from <- paste0("(SELECT * FROM (SELECT * FROM works WHERE ", sql$where,
-                   " ORDER BY oaapi_id) USING SAMPLE reservoir(", n, " ROWS) REPEATABLE (",
-                   seed, "))")
+    from <- paste0(
+      "(SELECT * FROM (SELECT * FROM works WHERE ",
+      sql$where,
+      " ORDER BY oaapi_id) USING SAMPLE reservoir(",
+      n,
+      " ROWS) REPEATABLE (",
+      seed,
+      "))"
+    )
     threads <- DBI::dbGetQuery(con, "SELECT current_setting('threads') AS t")$t
     DBI::dbExecute(con, "SET threads = 1")
     on.exit(DBI::dbExecute(con, paste("SET threads =", threads)), add = TRUE)
@@ -79,21 +95,41 @@
   order <- c(order, "oaapi_id") # stable paging
 
   # with a search, records carry `relevance_score`, as in OpenAlex
-  cols <- .api_select(view$select, c(ctx$served, if (!is.null(sql$score)) "relevance_score"))
+  cols <- .api_select(
+    view$select,
+    c(ctx$served, if (!is.null(sql$score)) "relevance_score")
+  )
   q <- DBI::dbQuoteIdentifier(con, cols)
-  expr <- ifelse(cols == "relevance_score", paste0("(", sql$score %||% "NULL", ")"), q)
-  rows <- .api_get(con, paste0(
-    "SELECT to_json(struct_pack(", paste0(q, " := ", expr, collapse = ", "), "))::VARCHAR AS j ",
-    "FROM ", from, " w ORDER BY ", paste(order, collapse = ", "),
-    " LIMIT ", per_page, " OFFSET ", offset
-  ))$j
+  expr <- ifelse(
+    cols == "relevance_score",
+    paste0("(", sql$score %||% "NULL", ")"),
+    q
+  )
+  rows <- .api_get(
+    con,
+    paste0(
+      "SELECT to_json(struct_pack(",
+      paste0(q, " := ", expr, collapse = ", "),
+      "))::VARCHAR AS j ",
+      "FROM ",
+      from,
+      " w ORDER BY ",
+      paste(order, collapse = ", "),
+      " LIMIT ",
+      per_page,
+      " OFFSET ",
+      offset
+    )
+  )$j
 
   next_cursor <- if (!is.null(cursor) && offset + per_page < count) {
     jsonlite::base64_enc(as.character(offset + per_page))
   }
   meta <- list(
     count = count,
-    db_response_time_ms = round(as.numeric(Sys.time() - t0, units = "secs") * 1000),
+    db_response_time_ms = round(
+      as.numeric(Sys.time() - t0, units = "secs") * 1000
+    ),
     page = if (is.null(cursor)) offset %/% per_page + 1L,
     per_page = per_page,
     next_cursor = next_cursor,
@@ -101,8 +137,11 @@
     x_query = list(oql = oql, oqo = oqo)
   )
   paste0(
-    '{"meta":', .api_json(meta),
-    ',"results":[', paste(rows, collapse = ","), ']',
+    '{"meta":',
+    .api_json(meta),
+    ',"results":[',
+    paste(rows, collapse = ","),
+    ']',
     ',"group_by":[]}'
   )
 }
@@ -121,9 +160,14 @@
   if (identical(cursor, "*")) {
     return(0L)
   }
-  v <- tryCatch(as.integer(rawToChar(jsonlite::base64_dec(cursor))),
-                error = function(e) NA_integer_, warning = function(w) NA_integer_)
-  if (is.na(v) || v < 0L) .api_abort("Invalid `cursor`.")
+  v <- tryCatch(
+    as.integer(rawToChar(jsonlite::base64_dec(cursor))),
+    error = function(e) NA_integer_,
+    warning = function(w) NA_integer_
+  )
+  if (is.na(v) || v < 0L) {
+    .api_abort("Invalid `cursor`.")
+  }
   v
 }
 
@@ -142,12 +186,23 @@
   offset <- .api_offset(view, per_page)
   # The filter runs once: the matching works' keys, then their groups, are
   # temp tables for this request (requests are handled one at a time)
-  on.exit(DBI::dbExecute(con, "DROP TABLE IF EXISTS oaapi_m; DROP TABLE IF EXISTS oaapi_g"),
-          add = TRUE)
-  .api_get(con, paste0(
-    "CREATE OR REPLACE TEMP TABLE oaapi_m AS SELECT oaapi_id, list_filter(",
-    sql$group$pairs, ", lambda p: p.k IS NOT NULL) AS ks FROM works WHERE ", sql$where
-  ), exec = TRUE)
+  on.exit(
+    DBI::dbExecute(
+      con,
+      "DROP TABLE IF EXISTS oaapi_m; DROP TABLE IF EXISTS oaapi_g"
+    ),
+    add = TRUE
+  )
+  .api_get(
+    con,
+    paste0(
+      "CREATE OR REPLACE TEMP TABLE oaapi_m AS SELECT oaapi_id, list_filter(",
+      sql$group$pairs,
+      ", lambda p: p.k IS NOT NULL) AS ks FROM works WHERE ",
+      sql$where
+    ),
+    exec = TRUE
+  )
   count <- .api_get(con, "SELECT count(*) AS n FROM oaapi_m")$n
   groups <- paste(
     "SELECT p.g AS g, min(p.k) AS k, min(p.d) AS d, count(DISTINCT oaapi_id) AS n, 0 AS u",
@@ -155,32 +210,52 @@
   )
   if (isTRUE(sql$group$include_unknown) || isTRUE(view$include_unknown)) {
     groups <- paste(
-      groups, "UNION ALL SELECT 'unknown', 'unknown', 'unknown', count(*), 1 FROM oaapi_m",
+      groups,
+      "UNION ALL SELECT 'unknown', 'unknown', 'unknown', count(*), 1 FROM oaapi_m",
       "WHERE coalesce(len(ks), 0) = 0 HAVING count(*) > 0"
     )
   }
   if (isTRUE(sql$group$boolean)) {
-    groups <- paste(groups, "UNION ALL SELECT k, k, k, 0, 0 FROM (VALUES ('true'), ('false')) v(k)")
+    groups <- paste(
+      groups,
+      "UNION ALL SELECT k, k, k, 0, 0 FROM (VALUES ('true'), ('false')) v(k)"
+    )
   }
   # a real value `unknown` and the unknown group are one group (their works
   # are disjoint: with a key, without one); the zero rows above merge likewise
-  .api_get(con, paste(
-    "CREATE OR REPLACE TEMP TABLE oaapi_g AS",
-    "SELECT g, min(k) AS k, min(d) AS d, sum(n) AS n, max(u) AS u FROM (", groups, ")",
-    "GROUP BY g"
-  ), exec = TRUE)
+  .api_get(
+    con,
+    paste(
+      "CREATE OR REPLACE TEMP TABLE oaapi_g AS",
+      "SELECT g, min(k) AS k, min(d) AS d, sum(n) AS n, max(u) AS u FROM (",
+      groups,
+      ")",
+      "GROUP BY g"
+    ),
+    exec = TRUE
+  )
   n_groups <- .api_get(con, "SELECT count(*) AS n FROM oaapi_g")$n
   order <- c(sql$order %||% "n DESC", "k ASC")
-  rows <- .api_get(con, paste0(
-    "SELECT k AS key, d AS key_display_name, n AS count FROM oaapi_g ",
-    "ORDER BY ", paste(order, collapse = ", "), " LIMIT ", per_page, " OFFSET ", offset
-  ))
+  rows <- .api_get(
+    con,
+    paste0(
+      "SELECT k AS key, d AS key_display_name, n AS count FROM oaapi_g ",
+      "ORDER BY ",
+      paste(order, collapse = ", "),
+      " LIMIT ",
+      per_page,
+      " OFFSET ",
+      offset
+    )
+  )
   next_cursor <- if (!is.null(view$cursor) && offset + per_page < n_groups) {
     jsonlite::base64_enc(as.character(offset + per_page))
   }
   meta <- list(
     count = count,
-    db_response_time_ms = round(as.numeric(Sys.time() - t0, units = "secs") * 1000),
+    db_response_time_ms = round(
+      as.numeric(Sys.time() - t0, units = "secs") * 1000
+    ),
     page = if (is.null(view$cursor)) offset %/% per_page + 1L,
     per_page = per_page,
     next_cursor = next_cursor,
@@ -189,8 +264,11 @@
   )
   rows$count <- as.integer(rows$count)
   paste0(
-    '{"meta":', .api_json(meta),
-    ',"group_by":', if (nrow(rows)) .api_json(rows, na = "null") else "[]", '}'
+    '{"meta":',
+    .api_json(meta),
+    ',"group_by":',
+    if (nrow(rows)) .api_json(rows, na = "null") else "[]",
+    '}'
   )
 }
 
@@ -200,16 +278,33 @@
 .api_single <- function(ctx, id, select = NULL) {
   con <- ctx$con
   q <- DBI::dbQuoteIdentifier(con, .api_select(select, ctx$served))
-  is_doi <- grepl("^(doi:|https?://(dx\\.)?doi\\.org/|10\\.)", id, ignore.case = TRUE)
+  is_doi <- grepl(
+    "^(doi:|https?://(dx\\.)?doi\\.org/|10\\.)",
+    id,
+    ignore.case = TRUE
+  )
   where <- if (is_doi) {
-    paste("oaapi_doi =", DBI::dbQuoteLiteral(con, .api_doi_key(id)))
+    paste(
+      "oaapi_doi =",
+      DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_normalize_doi(id))
+    )
   } else {
-    paste("oaapi_id =", DBI::dbQuoteLiteral(con, .api_id_key(id)))
+    paste(
+      "oaapi_id =",
+      DBI::dbQuoteLiteral(con, openalexEcosystemCore::eco_id_key(id))
+    )
   }
-  j <- .api_get(con, paste0(
-    "SELECT to_json(struct_pack(", paste0(q, " := ", q, collapse = ", "), "))::VARCHAR AS j ",
-    "FROM works WHERE ", where, " LIMIT 1"
-  ))$j
+  j <- .api_get(
+    con,
+    paste0(
+      "SELECT to_json(struct_pack(",
+      paste0(q, " := ", q, collapse = ", "),
+      "))::VARCHAR AS j ",
+      "FROM works WHERE ",
+      where,
+      " LIMIT 1"
+    )
+  )$j
   if (!length(j)) {
     .api_abort(sprintf("Work `%s` is not in this corpus.", id), 404L)
   }
@@ -226,10 +321,13 @@
   run <- if (exec) DBI::dbExecute else DBI::dbGetQuery
   tryCatch(run(con, sql), error = function(e) {
     msg <- conditionMessage(e)
-    if (!grepl("Binder Error", msg, fixed = TRUE)) stop(e)
+    if (!grepl("Binder Error", msg, fixed = TRUE)) {
+      stop(e)
+    }
     .api_abort(paste0(
       "A field of this query is not available in this corpus (",
-      sub("\n.*", "", sub("^.*Binder Error: ", "", msg)), ")."
+      sub("\n.*", "", sub("^.*Binder Error: ", "", msg)),
+      ")."
     ))
   })
 }
@@ -238,11 +336,16 @@
 #' @keywords internal
 #' @noRd
 .api_select <- function(select, served) {
-  if (is.null(select) || !nzchar(select)) return(served)
+  if (is.null(select) || !nzchar(select)) {
+    return(served)
+  }
   sel <- trimws(strsplit(select, ",", fixed = TRUE)[[1]])
   bad <- setdiff(sel, served)
   if (length(bad)) {
-    .api_abort(sprintf("Unknown `select` field(s): %s.", paste(bad, collapse = ", ")))
+    .api_abort(sprintf(
+      "Unknown `select` field(s): %s.",
+      paste(bad, collapse = ", ")
+    ))
   }
   sel
 }
@@ -251,5 +354,11 @@
 #' @keywords internal
 #' @noRd
 .api_json <- function(x, ...) {
-  as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null", digits = NA, ...))
+  as.character(jsonlite::toJSON(
+    x,
+    auto_unbox = TRUE,
+    null = "null",
+    digits = NA,
+    ...
+  ))
 }

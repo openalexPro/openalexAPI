@@ -95,28 +95,40 @@ translate <- function(q) {
 }
 
 leaves <- function(rows, depth = 0L, path = "") {
-  do.call(rbind, lapply(seq_along(rows), function(i) {
-    r <- rows[[i]]
-    p <- paste0(path, "/", i)
-    if (!is.null(r$filters)) {
-      rbind(
-        data.frame(path = p, join = r$join, column_id = NA, operator = NA,
-                   value = NA, is_negated = isTRUE(r$is_negated)),
-        leaves(r$filters, depth + 1L, p)
-      )
-    } else {
-      data.frame(
-        path = p, join = NA,
-        column_id = r$column_id %||% NA,
-        operator = r$operator %||% NA,
-        value = if (is.null(r$value)) NA else paste(unlist(r$value), collapse = "|"),
-        is_negated = isTRUE(r$is_negated)
-      )
-    }
-  }))
+  do.call(
+    rbind,
+    lapply(seq_along(rows), function(i) {
+      r <- rows[[i]]
+      p <- paste0(path, "/", i)
+      if (!is.null(r$filters)) {
+        rbind(
+          data.frame(
+            path = p,
+            join = r$join,
+            column_id = NA,
+            operator = NA,
+            value = NA,
+            is_negated = isTRUE(r$is_negated)
+          ),
+          leaves(r$filters, depth + 1L, p)
+        )
+      } else {
+        data.frame(
+          path = p,
+          join = NA,
+          column_id = r$column_id %||% NA,
+          operator = r$operator %||% NA,
+          value = if (is.null(r$value)) {
+            NA
+          } else {
+            paste(unlist(r$value), collapse = "|")
+          },
+          is_negated = isTRUE(r$is_negated)
+        )
+      }
+    })
+  )
 }
-`%||%` <- function(x, y) if (is.null(x)) y else x
-
 res <- lapply(inputs, function(q) {
   message(q)
   translate(q)
@@ -124,28 +136,57 @@ res <- lapply(inputs, function(q) {
 
 jsonl <- "inst/extdata/oqo_translations.jsonl"
 writeLines(
-  vapply(res, function(r) jsonlite::toJSON(r, auto_unbox = TRUE, null = "null"), ""),
+  vapply(
+    res,
+    function(r) jsonlite::toJSON(r, auto_unbox = TRUE, null = "null"),
+    ""
+  ),
   jsonl
 )
 
-rows <- do.call(rbind, lapply(res, function(r) {
-  meta <- data.frame(
-    input = r$input,
-    http_status = r$http_status,
-    valid = isTRUE(r$validation$valid),
-    errors = paste(vapply(r$validation$errors %||% list(),
-                          function(e) e$message %||% "", ""), collapse = "; "),
-    group_by = paste(vapply(r$oqo$group_by %||% list(),
-                            function(g) g$column_id %||% "", ""), collapse = ","),
-    sort_by = paste(vapply(r$oqo$sort_by %||% list(),
-                           function(s) paste0(s$column_id, ":", s$direction %||% ""), ""),
-                    collapse = ","),
-    oql = r$oql_oneline %||% NA
-  )
-  l <- if (length(r$oqo$filter_rows)) leaves(r$oqo$filter_rows) else
-    data.frame(path = NA, join = NA, column_id = NA, operator = NA,
-               value = NA, is_negated = NA)
-  cbind(meta[rep(1, nrow(l)), ], l, row.names = NULL)
-}))
+rows <- do.call(
+  rbind,
+  lapply(res, function(r) {
+    meta <- data.frame(
+      input = r$input,
+      http_status = r$http_status,
+      valid = isTRUE(r$validation$valid),
+      errors = paste(
+        vapply(
+          r$validation$errors %||% list(),
+          function(e) e$message %||% "",
+          ""
+        ),
+        collapse = "; "
+      ),
+      group_by = paste(
+        vapply(r$oqo$group_by %||% list(), function(g) g$column_id %||% "", ""),
+        collapse = ","
+      ),
+      sort_by = paste(
+        vapply(
+          r$oqo$sort_by %||% list(),
+          function(s) paste0(s$column_id, ":", s$direction %||% ""),
+          ""
+        ),
+        collapse = ","
+      ),
+      oql = r$oql_oneline %||% NA
+    )
+    l <- if (length(r$oqo$filter_rows)) {
+      leaves(r$oqo$filter_rows)
+    } else {
+      data.frame(
+        path = NA,
+        join = NA,
+        column_id = NA,
+        operator = NA,
+        value = NA,
+        is_negated = NA
+      )
+    }
+    cbind(meta[rep(1, nrow(l)), ], l, row.names = NULL)
+  })
+)
 utils::write.csv(rows, "inst/extdata/oqo_translations.csv", row.names = FALSE)
 message("wrote ", nrow(rows), " rows")
