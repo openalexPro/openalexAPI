@@ -35,18 +35,28 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
     oqo$corpus <- NULL
   }
   # search terms: each BM25 query once, as a temp table oaapi_s<n>(i, s)
-  fts <- character(0)      # BM25 query -> temp table name
+  fts <- character(0) # BM25 query -> temp table name
   prelude <- character(0)
   positive <- character(0) # tables of the search leaves that are not negated
   any_search <- FALSE
   fts_table <- function(bm25, table) {
-    if (!is.na(fts[bm25])) return(unname(fts[bm25]))
+    if (!is.na(fts[bm25])) {
+      return(unname(fts[bm25]))
+    }
     name <- paste0("oaapi_s", length(fts) + 1L)
     fts[bm25] <<- name
-    prelude <<- c(prelude, paste0(
-      "CREATE OR REPLACE TEMP TABLE ", name, " AS SELECT * FROM (SELECT oaapi_id AS i, ",
-      bm25, " AS s FROM ", table, ") WHERE s IS NOT NULL"
-    ))
+    prelude <<- c(
+      prelude,
+      paste0(
+        "CREATE OR REPLACE TEMP TABLE ",
+        name,
+        " AS SELECT * FROM (SELECT oaapi_id AS i, ",
+        bm25,
+        " AS s FROM ",
+        table,
+        ") WHERE s IS NOT NULL"
+      )
+    )
     name
   }
   node <- function(x, negated = FALSE) {
@@ -54,10 +64,21 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
     negated <- xor(negated, neg)
     sql <- if (!is.null(x$filters)) {
       join <- toupper(x$join %||% "and")
-      if (!join %in% c("AND", "OR")) .api_abort(sprintf("Unknown join `%s`.", x$join))
-      if (!length(x$filters)) "true" else
-        paste0("(", paste(vapply(x$filters, node, "", negated = negated),
-                          collapse = paste0(" ", join, " ")), ")")
+      if (!join %in% c("AND", "OR")) {
+        .api_abort(sprintf("Unknown join `%s`.", x$join))
+      }
+      if (!length(x$filters)) {
+        "true"
+      } else {
+        paste0(
+          "(",
+          paste(
+            vapply(x$filters, node, "", negated = negated),
+            collapse = paste0(" ", join, " ")
+          ),
+          ")"
+        )
+      }
     } else {
       leaf(x, negated)
     }
@@ -70,15 +91,21 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
       if (grepl("\\.search(\\.exact)?$", column)) {
         .api_abort(sprintf(
           "Search column `%s` is not supported; the corpus has title and abstract (%s).",
-          column, paste(names(.api_search_entries()), collapse = ", ")))
+          column,
+          paste(names(.api_search_entries()), collapse = ", ")
+        ))
       }
       .api_abort(sprintf(
         "Column `%s` is not supported. Supported: %s.",
-        column, paste(sort(names(registry)), collapse = ", ")
+        column,
+        paste(sort(names(registry)), collapse = ", ")
       ))
     }
     if (!is.null(columns) && !all(entry$need %in% columns)) {
-      .api_abort(sprintf("Column `%s` is not available in this corpus.", column))
+      .api_abort(sprintf(
+        "Column `%s` is not available in this corpus.",
+        column
+      ))
     }
     op <- x$operator %||% "is" # an equality leaf has no operator key
     if (is.null(x$value)) {
@@ -88,7 +115,9 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
       }
       return(paste0("coalesce(", entry$missing, ", false)"))
     }
-    if (is.list(x$value) && length(x$value) == 1L) x$value <- x$value[[1]]
+    if (is.list(x$value) && length(x$value) == 1L) {
+      x$value <- x$value[[1]]
+    }
     if (length(x$value) != 1L) {
       .api_abort(sprintf("`%s` needs a single value.", column))
     }
@@ -96,9 +125,20 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
       any_search <<- TRUE
       p <- entry$parts(op, x$value, con, column)
       tbl <- if (!is.null(p$bm25)) fts_table(p$bm25, p$table)
-      if (!is.null(tbl) && !negated) positive <<- c(positive, tbl)
-      paste0("(", paste(c(if (!is.null(tbl)) paste0("oaapi_id IN (SELECT i FROM ", tbl, ")"),
-                          p$regex), collapse = " AND "), ")")
+      if (!is.null(tbl) && !negated) {
+        positive <<- c(positive, tbl)
+      }
+      paste0(
+        "(",
+        paste(
+          c(
+            if (!is.null(tbl)) paste0("oaapi_id IN (SELECT i FROM ", tbl, ")"),
+            p$regex
+          ),
+          collapse = " AND "
+        ),
+        ")"
+      )
     } else {
       entry$cond(op, x$value, con, column)
     }
@@ -112,10 +152,14 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
   }
   # relevance: the sum of the non-negated leaves' scores, one lookup per work
   score <- if (length(positive)) {
-    prelude <- c(prelude, paste0(
-      "CREATE OR REPLACE TEMP TABLE oaapi_score AS SELECT i, sum(s) AS s FROM (",
-      paste0("SELECT i, s FROM ", positive, collapse = " UNION ALL "), ") GROUP BY i"
-    ))
+    prelude <- c(
+      prelude,
+      paste0(
+        "CREATE OR REPLACE TEMP TABLE oaapi_score AS SELECT i, sum(s) AS s FROM (",
+        paste0("SELECT i, s FROM ", positive, collapse = " UNION ALL "),
+        ") GROUP BY i"
+      )
+    )
     "coalesce((SELECT oaapi_score.s FROM oaapi_score WHERE oaapi_score.i = oaapi_id), 0)"
   } else if (any_search) {
     "CAST(0 AS DOUBLE)" # wildcards only: no BM25; a bare 0 in ORDER BY is a column number
@@ -123,9 +167,13 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
   order <- NULL
   for (s in oqo$sort_by) {
     if (identical(s$column_id, "relevance_score") && is.null(group)) {
-      if (is.null(score)) .api_abort("Sorting by `relevance_score` needs a search.")
+      if (is.null(score)) {
+        .api_abort("Sorting by `relevance_score` needs a search.")
+      }
       dir <- toupper(s$direction %||% "desc")
-      if (!dir %in% c("ASC", "DESC")) .api_abort(sprintf("Unknown sort direction `%s`.", dir))
+      if (!dir %in% c("ASC", "DESC")) {
+        .api_abort(sprintf("Unknown sort direction `%s`.", dir))
+      }
       order <- c(order, paste0("(", score, ") ", dir))
       next
     }
@@ -136,10 +184,22 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
         .api_abort(sprintf("Cannot sort groups by `%s`.", by))
       }
       dir <- toupper(s$direction %||% "asc")
-      if (!dir %in% c("ASC", "DESC")) .api_abort(sprintf("Unknown sort direction `%s`.", dir))
+      if (!dir %in% c("ASC", "DESC")) {
+        .api_abort(sprintf("Unknown sort direction `%s`.", dir))
+      }
       # keys: numeric ones by number, the `unknown` group last (u)
-      order <- c(order, if (by == "count") paste("n", dir) else
-        c("u ASC", paste("TRY_CAST(k AS DOUBLE)", dir, "NULLS LAST"), paste("k", dir)))
+      order <- c(
+        order,
+        if (by == "count") {
+          paste("n", dir)
+        } else {
+          c(
+            "u ASC",
+            paste("TRY_CAST(k AS DOUBLE)", dir, "NULLS LAST"),
+            paste("k", dir)
+          )
+        }
+      )
       next
     }
     entry <- registry[[s$column_id %||% ""]]
@@ -147,12 +207,20 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
       .api_abort(sprintf("Cannot sort by `%s`.", s$column_id))
     }
     dir <- toupper(s$direction %||% "asc")
-    if (!dir %in% c("ASC", "DESC")) .api_abort(sprintf("Unknown sort direction `%s`.", dir))
+    if (!dir %in% c("ASC", "DESC")) {
+      .api_abort(sprintf("Unknown sort direction `%s`.", dir))
+    }
     order <- c(order, paste(entry$sort, dir, "NULLS LAST"))
   }
   temp <- c(unname(fts), if (length(positive)) "oaapi_score")
-  list(where = where, order = order, group = group, score = score,
-       prelude = prelude, temp = temp)
+  list(
+    where = where,
+    order = order,
+    group = group,
+    score = score,
+    prelude = prelude,
+    temp = temp
+  )
 }
 
 #' Run an OQO's prelude (search terms as temp tables); returns a function
@@ -161,11 +229,15 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
 #' @noRd
 .api_run_prelude <- function(con, sql) {
   drop <- function() {
-    for (t in sql$temp) DBI::dbExecute(con, paste("DROP TABLE IF EXISTS", t))
+    for (t in sql$temp) {
+      DBI::dbExecute(con, paste("DROP TABLE IF EXISTS", t))
+    }
   }
   # a failing statement must not leave the tables made before it behind
   tryCatch(
-    for (stmt in sql$prelude) .api_get(con, stmt, exec = TRUE),
+    for (stmt in sql$prelude) {
+      .api_get(con, stmt, exec = TRUE)
+    },
     error = function(e) {
       drop()
       stop(e)
@@ -181,7 +253,9 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
 #' @keywords internal
 #' @noRd
 .api_group_spec <- function(group_by, columns = NULL) {
-  if (!length(group_by)) return(NULL)
+  if (!length(group_by)) {
+    return(NULL)
+  }
   if (length(group_by) > 1L) {
     .api_abort("Only one `group_by` dimension is supported.")
   }
@@ -197,10 +271,22 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
     .api_abort(sprintf("Column `%s` is not available in this corpus.", column))
   }
   # OpenAlex lists both values of a true/false column, also with count 0
-  boolean <- column %in% c("open_access.is_oa", "is_retracted", "is_paratext", "has_doi",
-                           "has_abstract", "has_references",
-                           "open_access.any_repository_has_fulltext",
-                           "citation_normalized_percentile.is_in_top_1_percent",
-                           "citation_normalized_percentile.is_in_top_10_percent")
-  list(column = column, pairs = unname(pairs), include_unknown = unknown, boolean = boolean)
+  boolean <- column %in%
+    c(
+      "open_access.is_oa",
+      "is_retracted",
+      "is_paratext",
+      "has_doi",
+      "has_abstract",
+      "has_references",
+      "open_access.any_repository_has_fulltext",
+      "citation_normalized_percentile.is_in_top_1_percent",
+      "citation_normalized_percentile.is_in_top_10_percent"
+    )
+  list(
+    column = column,
+    pairs = unname(pairs),
+    include_unknown = unknown,
+    boolean = boolean
+  )
 }

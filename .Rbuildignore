@@ -11,3 +11,5 @@
 ^vignettes$
 ^docker$
 ^\.dockerignore$
+^air\.toml$
+^jarl\.toml$
