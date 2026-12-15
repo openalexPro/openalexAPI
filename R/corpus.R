@@ -91,7 +91,7 @@ prepare_corpus <- function(
 #' a version with another layout is rebuilt. Bump it when `.api_build()` changes.
 #' @keywords internal
 #' @noRd
-.api_build_version <- "9"
+.api_build_version <- "10"
 
 #' Columns added by openalexPro or a query, not OpenAlex fields: never served
 #' @keywords internal
@@ -572,17 +572,17 @@ prepare_corpus <- function(
 
 #' The abstract text from `abstract_inverted_index` (SQL expression)
 #'
-#' The words sorted by position, joined by single spaces. Same as
+#' The words sorted by position, joined by single spaces; NULL for a NULL or
+#' empty index. `json_each()` keeps a repeated key (a MAP cast fails on it in
+#' DuckDB >= 2.0). Same as
 #' `openalexPro::oa_works_abstract_sql()`, copied so that openalexAPI does not
 #' import openalexPro for one expression (a test checks that both agree).
 #' @keywords internal
 #' @noRd
 .api_abstract_sql <- paste0(
-  "CASE WHEN abstract_inverted_index IS NULL THEN NULL ELSE array_to_string(",
-  "list_transform(list_sort(flatten(apply(",
-  "map_entries(abstract_inverted_index::JSON::MAP(VARCHAR, BIGINT[])), ",
-  "lambda x: apply(x.value, lambda p: {pos: p, word: x.key})))), ",
-  "lambda e: e.word), ' ') END"
+  "(SELECT string_agg(word, ' ' ORDER BY pos) ",
+  "FROM (SELECT e.key AS word, unnest(e.value::BIGINT[]) AS pos ",
+  "FROM json_each(abstract_inverted_index::JSON) e))"
 )
 
 #' A JSON-string inverted index as a MAP (NULL if it cannot be cast)
