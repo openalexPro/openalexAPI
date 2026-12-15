@@ -323,6 +323,9 @@ prepare_corpus <- function(
   if (!nrow(pk)) {
     return(invisible(con))
   }
+  # read_parquet() gets the paths with `/` (eco_sql_list(paths = TRUE)), so its
+  # `filename` has `/` too, also on Windows: join on the same form
+  pk$file <- gsub("\\", "/", pk$file, fixed = TRUE)
   DBI::dbWriteTable(con, "oaapi_pk", pk, temporary = TRUE)
   on.exit(DBI::dbExecute(con, "DROP TABLE IF EXISTS oaapi_pk"), add = TRUE)
   # ponytail: groups all (id, key, value) rows in one aggregate; fine for project corpora
