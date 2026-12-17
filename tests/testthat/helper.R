@@ -82,7 +82,8 @@ local_server <- function(corpus = fixture("corpus_jq"), env = parent.frame()) {
     )
     withr::defer(p$kill(), envir = env)
     url <- paste0("http://127.0.0.1:", port)
-    for (i in 1:100) {
+    # up to 60 s: slow CI runners (macOS) took more than 20 s to start
+    for (i in 1:300) {
       ok <- tryCatch(
         httr2::request(paste0(url, "/corpus")) |>
           httr2::req_timeout(2) |>
