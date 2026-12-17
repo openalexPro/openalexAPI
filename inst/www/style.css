@@ -98,6 +98,7 @@ summary { cursor: pointer; color: var(--accent); }
 .chips button { padding: 2px 8px; font-size: 0.82rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 
 #oqlecho { margin: 6px 0 0; overflow-wrap: anywhere; }
+#oqlecho button { margin-left: 6px; padding: 1px 8px; font-size: 0.8rem; }
 .error { background: var(--error-bg); color: var(--error); padding: 10px 14px; border-radius: 8px; white-space: pre-wrap; }
 
 .scroll { overflow-x: auto; }
@@ -117,6 +118,8 @@ td a:hover { text-decoration: underline; }
 .bars .track { display: flex; align-items: center; gap: 8px; }
 .bars .bar { height: 14px; background: var(--bar); border-radius: 3px; min-width: 2px; }
 .bars .n { font-size: 0.82rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+.bars .bars { grid-column: 1 / -1; margin-left: 1.2rem; padding-left: 0.6rem; border-left: 2px solid var(--bar); }
+.bars .bars .label { font-size: 0.84rem; }
 
 @media (max-width: 560px) {
   .bars li { grid-template-columns: 1fr; gap: 2px; }

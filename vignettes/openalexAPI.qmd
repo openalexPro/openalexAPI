@@ -544,9 +544,15 @@ The differences from OpenAlex:
 - **OQL:** a box for an OQL query.
 
 Records show title, authors, year, type, citations and relevance, with
-paging. Grouped results show as bars, and clicking a bar narrows the filters
-to that group. The page also shows the translated OQL, OpenAlex's error
-messages, and the **Copy API URL** button. It works in light and dark mode
+paging; the Sort menu also offers the corpus's other sortable columns (dates,
+counts, extra columns). Up to three **Group by** menus group by several
+dimensions: grouped results show as bars, each group with its groups of the
+next dimension under it, and clicking a bar narrows the filters to that group
+(and the groups above it). An OQL `group by a, b` is shown the same way. The
+page also shows the OQL that OpenAlex translated the query to, with an
+**Edit as OQL** button that puts it into the OQL box to refine it, OpenAlex's
+error messages, and the **Copy API URL** button. The search box says when the
+corpus's full texts are searched too. It works in light and dark mode
 and at phone width.
 
 # Using the compiler directly

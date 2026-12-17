@@ -71,6 +71,26 @@ var OAQ = (function () {
     catch (e) { return { message: "HTTP " + status + ": " + String(text).slice(0, 300) }; }
   }
 
+  // The group_by value of the Group by menus: chosen columns in order,
+  // each once ("type,publication_year"); OpenAlex takes up to three
+  function groupByValue(cols) {
+    var out = [];
+    (cols || []).forEach(function (c) {
+      if (c && out.indexOf(c) < 0) out.push(c);
+    });
+    return out.join(",");
+  }
+
+  // The filter after clicking a group: one `column:value` per level of its
+  // path (cols[i] for keys[i]), added to the filters there are
+  function narrowFilter(filter, cols, keys) {
+    var parts = [];
+    var f = (filter || "").trim();
+    if (f) parts.push(f);
+    keys.forEach(function (k, i) { parts.push(cols[i] + ":" + groupFilterValue(k)); });
+    return parts.join(",");
+  }
+
   return { buildUrl: buildUrl, groupFilterValue: groupFilterValue, isGrouped: isGrouped,
-           parseBody: parseBody };
+           parseBody: parseBody, groupByValue: groupByValue, narrowFilter: narrowFilter };
 })();
