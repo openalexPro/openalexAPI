@@ -85,6 +85,8 @@ OQO --> oqo_to_sql() (registry) --> .api_execute() / .api_execute_groups() --> J
   Full texts: text columns `<prefix>_fulltext` (`.api_fulltext_columns()`, e.g.
   `policy_fulltext`) are joined into `oaapi_fulltext`, a third FTS field searched by
   `fulltext.search` only (as OpenAlex); `has_fulltext` = `oaapi_fulltext IS NOT NULL`.
+  Keyword names (`keywords[].display_name`) are `oaapi_keywords`, a fourth FTS field, searched
+  by `title_abstract_keywords.search` (OQL `about`).
 - **Search terms are computed once per request** (`oqo_to_sql()$prelude`, run by
   `.api_run_prelude()`): each BM25 query into a temp table `oaapi_s<n>(i, s)`, the leaf is
   `oaapi_id IN (SELECT i FROM oaapi_s<n>)`, the score one lookup in `oaapi_score`. Never put

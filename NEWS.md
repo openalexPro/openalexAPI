@@ -4,6 +4,8 @@
 
 * Sets of works (OQL `... in the set (get works where ...)`, OQO `{"operator": "in", "value": <OQO>}`): works citing a work of another query (`referenced_works`), cited by one (`cited_by`), or sharing a value with its works (any `group_by` column; with `walks`, e.g. the works by the authors of a set). Negated and nested sets work too. Resolved as OpenAlex does (`query_translation/walk_exec.py`); a walk with `where` is refused.
 
+* OQL `about` (`get works about coral reefs`) runs: `title_abstract_keywords.search` searches title, abstract and the names in the works' `keywords` (stemmed and `.exact`, with phrases, wildcards and proximity). Cached databases are rebuilt once.
+
 * Full texts: text columns named `<prefix>_fulltext` (STANDARD.md S5, e.g. `policy_fulltext` from openalexImportPolicy) are searched by `search=` and `fulltext.search` (with phrases, wildcards and proximity), as OpenAlex searches its full texts; `title_and_abstract.search` does not. New filter and `group_by` column `has_fulltext`; `/corpus` lists the full-text columns under `fulltext`. Cached databases are rebuilt once (new layout).
 
 * Extra columns (`<prefix>_<name>` with a registered prefix, STANDARD.md S5, e.g. `policy_doc_type`, `overton_citation_count`) are filters under their own names, by type: text (ignoring case) and lists of text, also as `<column>.search` / `.search.exact`; numbers (ranges, sort); true/false; dates (comparisons, sort). Text, lists, numbers and true/false can be grouped by. Classic URLs reach them: OpenAlex's translator still returns the OQO, marking only these columns unknown (HTTP 400), and that OQO is used. OQL cannot name them.

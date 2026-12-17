@@ -194,7 +194,7 @@ prepare_corpus <- function(
 #' a version with another layout is rebuilt. Bump it when `.api_build()` changes.
 #' @keywords internal
 #' @noRd
-.api_build_version <- "11"
+.api_build_version <- "12"
 
 #' Columns added by openalexPro or a query, not OpenAlex fields: never served
 #' @keywords internal
@@ -230,6 +230,18 @@ prepare_corpus <- function(
       paste(DBI::dbQuoteIdentifier(con, ft), collapse = ", "),
       "), '')"
     )
+  } else {
+    "NULL::VARCHAR"
+  }
+  # keywords (OpenAlex's {id, display_name, score} list, or plain strings),
+  # searched by title_abstract_keywords.search (OQL "about")
+  kw_type <- desc$column_type[desc$column_name == "keywords"]
+  keywords <- if (!length(kw_type) || !grepl("\\[\\]$", kw_type)) {
+    "NULL::VARCHAR"
+  } else if (grepl("display_name", kw_type)) {
+    "nullif(array_to_string(list_transform(keywords, lambda k: k.display_name), ' '), '')"
+  } else if (kw_type == "VARCHAR[]") {
+    "nullif(array_to_string(keywords, ' '), '')"
   } else {
     "NULL::VARCHAR"
   }
@@ -318,6 +330,8 @@ prepare_corpus <- function(
       " AS oaapi_abstract, ",
       fulltext,
       " AS oaapi_fulltext, ",
+      keywords,
+      " AS oaapi_keywords, ",
       if (has("title")) {
         "title"
       } else if (has("display_name")) {
@@ -525,7 +539,8 @@ prepare_corpus <- function(
         "CREATE TABLE ",
         tbl,
         " AS SELECT oaapi_id, oaapi_title AS title, ",
-        "oaapi_abstract AS abstract, oaapi_fulltext AS fulltext FROM works"
+        "oaapi_abstract AS abstract, oaapi_fulltext AS fulltext, ",
+        "oaapi_keywords AS keywords FROM works"
       )
     )
     DBI::dbExecute(
@@ -533,7 +548,7 @@ prepare_corpus <- function(
       paste0(
         "PRAGMA create_fts_index('",
         tbl,
-        "', 'oaapi_id', 'title', 'abstract', 'fulltext', ",
+        "', 'oaapi_id', 'title', 'abstract', 'fulltext', 'keywords', ",
         if (kind == "stem") {
           "stemmer = 'porter', stopwords = 'english'"
         } else {

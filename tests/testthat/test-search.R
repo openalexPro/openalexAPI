@@ -403,3 +403,34 @@ test_that("`<prefix>_fulltext` columns are searched by fulltext.search", {
     "policy_fulltext"
   )
 })
+
+test_that("title_abstract_keywords.search (OQL \"about\") adds the keywords", {
+  con <- local_fixture_con()
+  # a keyword that is in no title or abstract
+  kw <- DBI::dbGetQuery(
+    con,
+    "SELECT k FROM (SELECT DISTINCT unnest(regexp_split_to_array(
+       lower(oaapi_keywords), '[^a-z]+')) k FROM works)
+     WHERE length(k) > 5 AND NOT EXISTS (SELECT 1 FROM works w WHERE
+       regexp_matches(lower(concat_ws(' ', w.oaapi_title, w.oaapi_abstract)),
+         '\\b' || k || '\\b'))
+     ORDER BY k LIMIT 1"
+  )$k
+  expect_length(kw, 1)
+  s <- function(column, v) list(leaf(column, v, "has"))
+  n_kw <- n_sql(
+    con,
+    sprintf("regexp_matches(lower(oaapi_keywords), '\\b%s\\b')", kw)
+  )
+  expect_gt(n_kw, 0)
+  expect_equal(n_oqo(con, s("title_abstract_keywords.search.exact", kw)), n_kw)
+  expect_equal(n_oqo(con, s("title_and_abstract.search.exact", kw)), 0)
+  # title and abstract still count
+  expect_equal(
+    n_oqo(con, s("title_abstract_keywords.search.exact", "forest")),
+    n_sql(
+      con,
+      "regexp_matches(concat_ws(' ', oaapi_title, oaapi_abstract, oaapi_keywords), '(?i)\\bforest\\b')"
+    )
+  )
+})

@@ -500,6 +500,7 @@ texts, and `has_fulltext` filters and groups the works that have one.
 |---|---|
 | `search=`, `fulltext.search`, `default.search` | title, abstract and full text (`<prefix>_fulltext`) |
 | `filter=title_and_abstract.search:` | title and abstract |
+| `filter=title_abstract_keywords.search:`, OQL `about` | title, abstract and the work's `keywords` |
 | `filter=title.search:` (`display_name.search`) | title |
 | `filter=abstract.search:` | abstract |
 | `search.exact=` and the `.search.exact` filters | the same, without stemming or stop words |
