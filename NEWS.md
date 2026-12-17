@@ -6,7 +6,7 @@
 
 * A `group_by` entry with keys this server does not handle (`bins`, `values`, `where`, `conditions` of OQL pipelines) is refused with HTTP 400 instead of being grouped without them.
 
-* `prepare_corpus()` (and so `serve_corpus()`) reports a build (#24): why a cached database is not reused (no cache yet, corpus or database layout changed, `rebuild = TRUE`), each step with the time and the time elapsed (`[11:12:03 +2m 10s] full-text index (stemmed, for search)`), and at the end the number of works, the database size and the old database removed. A reused database is named. New argument `quiet = TRUE` builds silently. `serve_corpus()` starts its address line with "Ready.".
+* `prepare_corpus()` (and so `serve_corpus()`) reports a build (#24): why a cached database is not reused (no cache yet, corpus or database layout changed, `rebuild = TRUE`), each step with the time and the time elapsed (`[11:12:03 +2m 10s] full-text index (stemmed, for search)`), and at the end the number of works, the database size and the old database removed. A reused database is named. New argument `verbose = FALSE` builds silently. `serve_corpus()` starts its address line with "Ready.".
 
 # openalexAPI 0.1.8
 

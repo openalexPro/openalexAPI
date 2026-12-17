@@ -26,8 +26,8 @@ srv$kill()
 
 `serve_corpus(corpus, port = 8000L, host = "127.0.0.1", api_key = NULL,
 root = "https://api.openalex.org", block = TRUE, allowed_hosts = NULL, ...)`;
-`...` goes to `prepare_corpus()` (e.g. `cache_dir`, `rebuild`, `quiet`). A build reports why it
-runs and each step with the elapsed time; `quiet = TRUE` silences it.
+`...` goes to `prepare_corpus()` (e.g. `cache_dir`, `rebuild`, `verbose`). A build reports why it
+runs and each step with the elapsed time; `verbose = FALSE` silences it.
 
 - `host = "127.0.0.1"` (default) serves only this computer. Any other host
   (e.g. `"0.0.0.0"`) opens the corpus to the network, with a warning and no

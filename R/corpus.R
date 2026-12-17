@@ -25,18 +25,18 @@
 #' @param cache_dir Where the database files are kept. Defaults to an `API`
 #'   folder next to `corpus`, i.e. in the project folder (as in openalexPro),
 #'   so the database stays with the corpus it was built from.
-#' @param quiet Build silently. Otherwise each step of a build is reported
-#'   with the time and the time elapsed since the build started (a large
-#'   corpus takes minutes to hours), and why a cached database is not reused.
+#' @param verbose Report each step of a build with the time and the time
+#'   elapsed since the build started (a large corpus takes minutes to hours),
+#'   and why a cached database is not reused. `FALSE` builds silently.
 #' @return The path of the DuckDB database file, invisibly.
 #' @export
 prepare_corpus <- function(
   corpus,
   rebuild = FALSE,
   cache_dir = file.path(dirname(corpus), "API"),
-  quiet = FALSE
+  verbose = TRUE
 ) {
-  if (isTRUE(quiet)) {
+  if (!isTRUE(verbose)) {
     return(suppressMessages(prepare_corpus(corpus, rebuild, cache_dir)))
   }
   corpus <- normalizePath(corpus, mustWork = TRUE)
