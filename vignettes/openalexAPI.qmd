@@ -397,8 +397,8 @@ pro_fetch(
 )
 ```
 
-The web page's **Copy API URL** button gives the URL of the query shown, ready
-for `pro_fetch()`.
+The web page's **Share** menu copies the URL of the query shown (**API URL**),
+ready for `pro_fetch()`.
 
 # Filters
 
@@ -562,7 +562,11 @@ next dimension under it, and clicking a bar narrows the filters to that group
 (and the groups above it). An OQL `group by a, b` is shown the same way. The
 page also shows the OQL that OpenAlex translated the query to, with an
 **Edit as OQL** button that puts it into the OQL box to refine it, OpenAlex's
-error messages, and the **Copy API URL** button. The search box says when the
+error messages, and a **Share** menu that copies the query as a **Link** (this
+page with the query, for people: it fills the form and runs the query), as
+**OQL**, as an **API URL** (for openalexPro and other clients) or as an
+**OQO** (JSON, for agents). The address bar holds the query as well, so a
+reload or a bookmark keeps it. The search box says when the
 corpus's full texts are searched too. It works in light and dark mode
 and at phone width.
 

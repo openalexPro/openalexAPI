@@ -198,6 +198,47 @@ var OAQ = (function () {
     return out;
   }
 
-  return { buildUrl: buildUrl, kindOps: kindOps, oqoToBuilder: oqoToBuilder, parseClassic: parseClassic, builderLeaf: builderLeaf, builderOqo: builderOqo, groupFilterValue: groupFilterValue, isGrouped: isGrouped,
+  // The page link of a form ("?mode=…&…"): enough to fill the form again
+  // and run the query (readLink). The builder's lines travel as their OQO.
+  function pageLink(form) {
+    var p = [["mode", form.mode || "classic"]];
+    if (form.mode === "oql") p.push(["oql", form.oql || ""]);
+    else if (form.mode === "builder") p.push(["oqo", JSON.stringify(builderOqo(form.groups, ""))]);
+    else {
+      if (form.search) p.push(["search", form.search]);
+      if (form.search && form.exact) p.push(["exact", "1"]);
+      if (form.filter) p.push(["filter", form.filter]);
+    }
+    if (form.mode !== "oql" && form.groupBy) p.push(["group_by", form.groupBy]);
+    if (form.sort) p.push(["sort", form.sort]);
+    if (form.perPage) p.push(["per_page", String(form.perPage)]);
+    return "?" + p.map(function (kv) {
+      return kv[0] + "=" + encodeURIComponent(kv[1]);
+    }).join("&");
+  }
+
+  // The form fields of a page link (location.search), or null without `mode`
+  function readLink(search) {
+    var q = {};
+    String(search || "").replace(/^\?/, "").split("&").forEach(function (part) {
+      if (!part) return;
+      var i = part.indexOf("=");
+      var k = i < 0 ? part : part.slice(0, i);
+      try { q[k] = decodeURIComponent((i < 0 ? "" : part.slice(i + 1)).replace(/\+/g, " ")); }
+      catch (e) { q[k] = ""; }
+    });
+    if (!q.mode || ["classic", "oql", "builder"].indexOf(q.mode) < 0) return null;
+    var oqo = null;
+    if (q.mode === "builder" && q.oqo) {
+      try { oqo = JSON.parse(q.oqo); } catch (e) { oqo = null; }
+    }
+    return {
+      mode: q.mode, oql: q.oql || "", oqo: oqo, search: q.search || "", exact: q.exact === "1",
+      filter: q.filter || "", groupBy: q.group_by || "", sort: q.sort || "",
+      perPage: q.per_page ? Number(q.per_page) : null,
+    };
+  }
+
+  return { buildUrl: buildUrl, kindOps: kindOps, pageLink: pageLink, readLink: readLink, oqoToBuilder: oqoToBuilder, parseClassic: parseClassic, builderLeaf: builderLeaf, builderOqo: builderOqo, groupFilterValue: groupFilterValue, isGrouped: isGrouped,
            parseBody: parseBody, groupByValue: groupByValue, narrowFilter: narrowFilter };
 })();

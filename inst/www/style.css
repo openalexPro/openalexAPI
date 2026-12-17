@@ -119,6 +119,7 @@ summary { cursor: pointer; color: var(--accent); }
 .pmenu .items { overflow-y: auto; }
 .pmenu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 5px 8px; border-radius: 4px; font: inherit; font-size: 0.88rem; color: var(--text); }
 .pmenu button:hover, .pmenu button:focus { background: var(--bar); outline: none; }
+.pmenu button small { display: block; color: var(--muted); font-size: 0.78rem; }
 .pmenu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
 #bpreview { margin: 6px 0 0; overflow-wrap: anywhere; }
 .chips button { padding: 2px 8px; font-size: 0.82rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }

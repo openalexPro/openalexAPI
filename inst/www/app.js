@@ -97,7 +97,10 @@ async function run(resetPage = true) {
     if (seq !== state.seq) return;
     if (!resp.ok) return showError(errorText(data, resp.status));
     state.lastForm = f;
+    state.lastQuery = data.meta?.x_query || null;
     state.groupCols = f.groupBy ? f.groupBy.split(",") : [];
+    // the address bar holds the query: reload, bookmark or share it
+    history.replaceState(null, "", location.pathname + OAQ.pageLink(f));
     render(data);
   } catch (e) {
     if (seq === state.seq) showError("Request failed: " + e.message);
@@ -292,7 +295,8 @@ function popMenu(anchor, items, search) {
       : items;
     list.replaceChildren(...hits.map((it) => {
       if (it.sep) return el("hr");
-      const b = el("button", { type: "button", role: "menuitem", text: it.label });
+      const b = el("button", { type: "button", role: "menuitem" }, el("span", { text: it.label }),
+        it.note ? el("small", { text: it.note }) : null);
       b.addEventListener("click", () => { box.remove(); it.act(); });
       return b;
     }));
@@ -309,9 +313,11 @@ function popMenu(anchor, items, search) {
   box.append(list);
   draw();
   const r = anchor.getBoundingClientRect();
-  box.style.left = r.left + window.scrollX + "px";
   box.style.top = r.bottom + window.scrollY + 4 + "px";
   document.body.append(box);
+  // keep it on screen: right-aligned to the anchor when it would overflow
+  const left = Math.min(r.left, document.documentElement.clientWidth - box.offsetWidth - 8);
+  box.style.left = Math.max(8, left) + window.scrollX + "px";
   (input || list.querySelector("button"))?.focus();
   setTimeout(() => {
     const close = (e) => {
@@ -496,14 +502,55 @@ $("editoql").addEventListener("click", () => {
   setMode("oql");
   $("oqltext").focus();
 });
-$("copy").addEventListener("click", async () => {
+// Share: copy the query as a page link, OQL, API URL or OQO
+async function copyText(text, what) {
+  try {
+    await navigator.clipboard.writeText(text);
+    $("share").textContent = what + " copied";
+  } catch {
+    prompt(what + ":", text);
+  }
+  setTimeout(() => { $("share").textContent = "Share ▾"; }, 1500);
+}
+
+$("share").addEventListener("click", () => {
   if (!state.lastForm) return;
+  const f = state.lastForm;
+  const oql = state.lastQuery?.oql || (f.mode === "builder" ? state.builderOql : "");
+  const oqo = state.lastQuery?.oqo || (f.mode === "builder" ? OAQ.builderOqo(f.groups, f.groupBy) : null);
+  const items = [
+    { label: "Link", note: "this query on this page (for people)",
+      act: () => copyText(location.origin + location.pathname + OAQ.pageLink(f), "Link") },
+  ];
+  if (oql) items.push({ label: "OQL", note: "structured sentence", act: () => copyText(oql, "OQL") });
   // the query only, without the page's select / per_page / page
-  const full = location.origin + OAQ.buildUrl(state.lastForm);
-  try { await navigator.clipboard.writeText(full); $("copy").textContent = "Copied"; }
-  catch { prompt("API URL:", full); }
-  setTimeout(() => { $("copy").textContent = "Copy API URL"; }, 1500);
+  items.push({ label: "API URL", note: "for openalexPro::pro_query() and other clients",
+               act: () => copyText(location.origin + OAQ.buildUrl(f), "API URL") });
+  if (oqo) items.push({ label: "OQO", note: "JSON object (for agents)", act: () => copyText(JSON.stringify(oqo, null, 2), "OQO") });
+  popMenu($("share"), items);
 });
 
+// A page link (?mode=…) fills the form and runs the query
+async function openLink() {
+  const l = OAQ.readLink(location.search);
+  if (!l) return;
+  setMode(l.mode);
+  if (l.mode === "oql") $("oqltext").value = l.oql;
+  else if (l.mode === "builder") {
+    state.groups = (l.oqo && OAQ.oqoToBuilder(l.oqo, state.kinds)) || [];
+    renderBuilder();
+  } else {
+    $("filter").value = l.filter;
+    $("search").value = l.search;
+    $("exact").checked = l.exact;
+  }
+  setGroupMenus(l.groupBy ? l.groupBy.split(",") : []);
+  if ([...$("sort").options].some((o) => o.value === l.sort)) $("sort").value = l.sort;
+  if (l.perPage && [...$("perpage").options].some((o) => Number(o.value) === l.perPage)) {
+    $("perpage").value = String(l.perPage);
+  }
+  run();
+}
+
 setSorts(false);
-loadCorpus();
+loadCorpus().then(openLink);

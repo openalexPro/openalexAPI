@@ -382,3 +382,54 @@ test_that("a query carried into the builder or the classic form", {
   expect_equal(c1$sort, "cited_by_count:desc")
   expect_equal(ctx$call("OAQ.parseClassic", "/works")$filter, "")
 })
+
+test_that("page links fill the form again", {
+  ctx <- page_js()
+  round <- function(f) {
+    jsonlite::fromJSON(
+      ctx$call(
+        "(function (f) { return JSON.stringify(OAQ.readLink(OAQ.pageLink(f))); })",
+        f
+      ),
+      simplifyVector = FALSE
+    )
+  }
+  c1 <- round(list(
+    mode = "classic",
+    search = "coral & reef",
+    exact = TRUE,
+    filter = "type:article|book,publication_year:2005-",
+    groupBy = "type,publication_year",
+    sort = "count:desc",
+    perPage = 50
+  ))
+  expect_equal(c1$mode, "classic")
+  expect_equal(c1$search, "coral & reef")
+  expect_true(c1$exact)
+  expect_equal(c1$filter, "type:article|book,publication_year:2005-")
+  expect_equal(c1$groupBy, "type,publication_year")
+  expect_equal(c1$sort, "count:desc")
+  expect_equal(c1$perPage, 50)
+  o1 <- round(list(
+    mode = "oql",
+    oql = "get works about coral, most cited first"
+  ))
+  expect_equal(o1$oql, "get works about coral, most cited first")
+  expect_equal(o1$groupBy, "")
+  b1 <- round(list(
+    mode = "builder",
+    groups = list(list(
+      join = "or",
+      rows = list(
+        list(field = "type", kind = "text", value = "article"),
+        list(field = "type", kind = "text", value = "book")
+      )
+    )),
+    groupBy = "type"
+  ))
+  expect_equal(b1$oqo$filter_rows[[1]]$join, "or")
+  expect_equal(b1$groupBy, "type")
+  expect_null(ctx$call("OAQ.readLink", "?filter=type:article"))
+  expect_null(ctx$call("OAQ.readLink", ""))
+  expect_null(ctx$call("OAQ.readLink", "?mode=builder&oqo=%7Bbroken")$oqo)
+})
