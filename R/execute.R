@@ -196,6 +196,17 @@
 #' @noRd
 .api_execute_groups <- function(ctx, oqo, sql, view, oql, t0) {
   con <- ctx$con
+  dims <- list()
+  d <- sql$group
+  while (!is.null(d)) {
+    dims <- c(dims, list(d))
+    d <- d$inner
+  }
+  if (length(dims) > 1L && !is.null(view$cursor)) {
+    .api_abort(
+      "Cursor pagination is not supported with multi-dimensional group_by."
+    )
+  }
   per_page <- .api_int(view$per_page, "per_page", 200L, max = 200L)
   offset <- .api_offset(view, per_page)
   # The filter runs once: the matching works' keys, then their groups, are
@@ -212,7 +223,23 @@
     paste0(
       "CREATE OR REPLACE TEMP TABLE oaapi_m AS SELECT oaapi_id, list_filter(",
       sql$group$pairs,
-      ", lambda p: p.k IS NOT NULL) AS ks FROM works WHERE ",
+      ", lambda p: p.k IS NOT NULL) AS ks",
+      paste(
+        vapply(
+          seq_along(dims)[-1],
+          function(i) {
+            paste0(
+              ", list_filter(",
+              dims[[i]]$pairs,
+              ", lambda p: p.k IS NOT NULL) AS ks",
+              i
+            )
+          },
+          ""
+        ),
+        collapse = ""
+      ),
+      " FROM works WHERE ",
       sql$where
     ),
     exec = TRUE
@@ -253,7 +280,7 @@
   rows <- .api_get(
     con,
     paste0(
-      "SELECT k AS key, d AS key_display_name, n AS count FROM oaapi_g ",
+      "SELECT g, k AS key, d AS key_display_name, n AS count FROM oaapi_g ",
       "ORDER BY ",
       paste(order, collapse = ", "),
       " LIMIT ",
@@ -277,6 +304,17 @@
     x_query = list(oql = oql, oqo = oqo)
   )
   rows$count <- as.integer(rows$count)
+  if (length(dims) > 1L) {
+    rows$groups <- .api_nested_groups(
+      con,
+      rows$g,
+      2L,
+      length(dims),
+      per_page,
+      order
+    )
+  }
+  rows$g <- NULL
   paste0(
     '{"meta":',
     .api_json(meta),
@@ -284,6 +322,101 @@
     if (nrow(rows)) .api_json(rows, na = "null") else "[]",
     '}'
   )
+}
+
+#' The further `group_by` dimensions within each group of the page
+#'
+#' As OpenAlex nests them (core/group_by/buckets.py): each group holds its
+#' groups of the next dimension under `groups`, at most `per_page` of them,
+#' in the order `order` gives every level. Returns a list of data frames
+#' (`key`, `key_display_name`, `count`, and `groups` above the last level),
+#' one per path in `parents` (group identities joined by `\x1f`). Works
+#' without a value of a dimension are left out from there on.
+#' @keywords internal
+#' @noRd
+.api_nested_groups <- function(con, parents, level, n_dims, per_page, order) {
+  if (!length(parents)) {
+    return(list())
+  }
+  ks <- c("ks", paste0("ks", seq_len(n_dims)[-1]))
+  # unnest one dimension per level: a cross product per work
+  q <- "oaapi_m"
+  for (i in seq_len(level)) {
+    q <- paste0(
+      "(SELECT oaapi_id, ",
+      paste0(c(if (i > 1) paste0("p", seq_len(i - 1)), ""), collapse = ", "),
+      "unnest(",
+      ks[i],
+      ") AS p",
+      i,
+      if (i < level) paste0(", ", paste(ks[(i + 1):level], collapse = ", ")),
+      " FROM ",
+      q,
+      ")"
+    )
+  }
+  parent <- paste0(
+    "concat_ws(chr(31), ",
+    paste0("p", seq_len(level - 1), ".g", collapse = ", "),
+    ")"
+  )
+  p <- paste0("p", level)
+  x <- .api_get(
+    con,
+    paste0(
+      "SELECT parent, g, k AS key, d AS key_display_name, n AS count FROM (",
+      "SELECT parent, ",
+      p,
+      ".g AS g, min(",
+      p,
+      ".k) AS k, min(",
+      p,
+      ".d) AS d, count(DISTINCT oaapi_id) AS n, 0 AS u FROM (",
+      "SELECT oaapi_id, ",
+      parent,
+      " AS parent, ",
+      p,
+      " FROM ",
+      q,
+      ") WHERE list_contains(",
+      openalexEcosystemCore::eco_sql_list(parents),
+      ", parent) AND ",
+      p,
+      ".k IS NOT NULL GROUP BY parent, ",
+      p,
+      ".g) QUALIFY row_number() OVER (PARTITION BY parent ORDER BY ",
+      paste(order, collapse = ", "),
+      ") <= ",
+      per_page,
+      " ORDER BY parent, ",
+      paste(order, collapse = ", ")
+    )
+  )
+  x$count <- as.integer(x$count)
+  if (level < n_dims && nrow(x)) {
+    x$groups <- .api_nested_groups(
+      con,
+      paste(x$parent, x$g, sep = "\x1f"),
+      level + 1L,
+      n_dims,
+      per_page,
+      order
+    )
+  }
+  keep <- setdiff(names(x), c("parent", "g"))
+  lapply(parents, function(pa) {
+    r <- x[x$parent == pa, keep, drop = FALSE]
+    rownames(r) <- NULL
+    if (nrow(r)) {
+      r
+    } else {
+      data.frame(
+        key = character(0),
+        key_display_name = character(0),
+        count = integer(0)
+      )
+    }
+  })
 }
 
 #' One work by ID (any form), or 404

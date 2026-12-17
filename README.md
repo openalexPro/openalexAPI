@@ -112,8 +112,13 @@ without network access.
   ISSNs, publishers, topics down to subfields, keywords, SDGs, IDs
   (OpenAlex, DOI, PMID, PMCID), `cites` and `cited_by`. AND, OR (`a|b`),
   negation (`!a`), ranges, and `null` for “field missing” all work.
-- **`group_by`** on one dimension, with OpenAlex’s key formats.
-  `:include_unknown` is supported.
+- **`group_by`** on up to three dimensions
+  (`group_by=type,publication_year`), with OpenAlex’s key formats and
+  rules; each group holds its groups of the next dimension under
+  `groups`. `:include_unknown` is supported (first dimension).
+- **Sets of works** (OQL’s “in the set (…)”): works that cite a work of
+  another query, works cited by it, or works by the authors (any
+  groupable column) of its works.
 - **Full-text search** over title and abstract, with `search`,
   `search.exact` and the `<field>.search` filters, plus searches in
   affiliation strings and author names. All words must match, quoted
@@ -142,10 +147,10 @@ without network access.
 - **Display names:** countries, languages and licenses use the code as
   the display name in `group_by` results (“AU” rather than “Australia”).
 - **Unsupported features** get a clear HTTP 400 that names them:
-  OpenAlex collections, semantic search, `group_by` on several
-  dimensions, and OQL’s comparisons and nested queries. 156 of
-  OpenAlex’s 174 OQL example queries run locally
-  (`tools/oql_coverage.R`).
+  OpenAlex collections, semantic search, `group_by` with bins or
+  conditions, walks with `where`, and OQL’s comparisons. 155 of
+  OpenAlex’s 174 runnable OQL example queries run locally
+  (`tools/oql_coverage.R`); most of the rest are pipelines.
 
 ## Corpus size and memory
 

@@ -5,8 +5,8 @@
 #' and the download functions of openalexPro work against it unchanged:
 #'
 #' * `GET /works?filter=...&sort=...&per_page=...&cursor=...`, also with
-#'   `group_by=` (one dimension; `:include_unknown` shows works without a
-#'   value as the group `unknown`)
+#'   `group_by=` (up to three dimensions, nested as in OpenAlex;
+#'   `:include_unknown` shows works without a value as the group `unknown`)
 #' * `GET /works/{id}` (any ID form, or a DOI)
 #' * `GET /?oql=...` and `GET /?oqo=...`, `POST /` with `oqo` or `oql` and the
 #'   view parameters `select`, `sort`, `per_page`, `page`, `cursor`

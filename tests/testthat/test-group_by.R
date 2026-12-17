@@ -149,11 +149,33 @@ test_that("what cannot be grouped stops with a 400", {
   expect_match(
     err(oqo_to_sql(
       list(
-        group_by = list(list(column_id = "type"), list(column_id = "language"))
+        group_by = list(
+          list(column_id = "type"),
+          list(column_id = "language"),
+          list(column_id = "publication_year"),
+          list(column_id = "authorships.countries")
+        )
       ),
       con
     )),
-    "one `group_by`"
+    "at most 3 dimensions"
+  )
+  # as OpenAlex: no true/false or topic-hierarchy columns in several dimensions
+  for (col in c("open_access.is_oa", "primary_topic.field.id")) {
+    expect_match(
+      err(oqo_to_sql(
+        list(group_by = list(list(column_id = "type"), list(column_id = col))),
+        con
+      )),
+      "not supported in a multi-dimensional group_by"
+    )
+  }
+  expect_match(
+    err(oqo_to_sql(
+      list(group_by = list(list(column_id = "fwci", bins = list(of = 0.5)))),
+      con
+    )),
+    "`bins` is not supported"
   )
   expect_match(
     err(grouped(
@@ -320,5 +342,104 @@ test_that("publisher groups carry the publishers' names", {
   expect_equal(
     grouped(con, "primary_location.source.host_organization_lineage")$group_by,
     g
+  )
+})
+
+test_that("two dimensions: each group holds its groups of the second", {
+  con <- local_fixture_con()
+  ctx <- list(
+    con = con,
+    columns = DBI::dbGetQuery(con, "DESCRIBE works")$column_name,
+    served = openalexAPI:::.api_served_columns(con)
+  )
+  oqo <- list(
+    get_rows = "works",
+    group_by = list(
+      list(column_id = "type"),
+      list(column_id = "publication_year")
+    )
+  )
+  x <- jsonlite::fromJSON(
+    openalexAPI:::.api_execute(ctx, oqo, list(per_page = 200)),
+    simplifyVector = FALSE
+  )
+  expect_equal(x$meta$groups_count, length(x$group_by))
+  want <- DBI::dbGetQuery(
+    con,
+    "SELECT type, CAST(publication_year AS VARCHAR) AS y, count(*) AS n
+     FROM works WHERE type IS NOT NULL AND publication_year IS NOT NULL
+     GROUP BY ALL"
+  )
+  for (g in x$group_by) {
+    type <- sub(".*/", "", g$key)
+    w <- want[want$type == type, ]
+    got <- vapply(g$groups, function(i) i$count, 1)
+    expect_equal(
+      stats::setNames(got, vapply(g$groups, function(i) i$key, "")),
+      stats::setNames(as.numeric(w$n), w$y)[vapply(
+        g$groups,
+        function(i) i$key,
+        ""
+      )]
+    )
+    expect_equal(sum(got), g$count) # every work has one year
+    expect_true(!is.unsorted(rev(got))) # most works first
+  }
+})
+
+test_that("three dimensions; per_page and sort apply at every level", {
+  con <- local_fixture_con()
+  ctx <- list(
+    con = con,
+    columns = DBI::dbGetQuery(con, "DESCRIBE works")$column_name,
+    served = openalexAPI:::.api_served_columns(con)
+  )
+  run <- function(view, sort_by = NULL) {
+    oqo <- Filter(
+      Negate(is.null),
+      list(
+        get_rows = "works",
+        group_by = list(
+          list(column_id = "type"),
+          list(column_id = "language"),
+          list(column_id = "publication_year")
+        ),
+        sort_by = sort_by
+      )
+    )
+    jsonlite::fromJSON(
+      openalexAPI:::.api_execute(ctx, oqo, view),
+      simplifyVector = FALSE
+    )
+  }
+  x <- run(list(per_page = 3))
+  g1 <- x$group_by[[1]]
+  type <- sub(".*/", "", g1$key)
+  g2 <- g1$groups[[1]]
+  lang <- sub(".*/", "", g2$key)
+  want <- DBI::dbGetQuery(
+    con,
+    sprintf(
+      "SELECT CAST(publication_year AS VARCHAR) AS y, count(*) AS n FROM works
+       WHERE type = '%s' AND language = '%s' AND publication_year IS NOT NULL
+       GROUP BY y ORDER BY n DESC, TRY_CAST(y AS DOUBLE) LIMIT 3",
+      type,
+      lang
+    )
+  )
+  expect_equal(
+    vapply(g2$groups, function(i) i$count, 1),
+    as.numeric(want$n)
+  )
+  expect_lte(length(g1$groups), 3)
+  expect_true(all(vapply(g1$groups, function(i) length(i$groups) <= 3, TRUE)))
+  # sort by key at every level
+  y <- run(list(per_page = 5), list(list(column_id = "key", direction = "asc")))
+  years <- vapply(y$group_by[[1]]$groups[[1]]$groups, function(i) i$key, "")
+  expect_equal(years, as.character(sort(as.numeric(years))))
+  # no cursor with several dimensions, as OpenAlex
+  expect_match(
+    tryCatch(run(list(cursor = "*")), oaapi_error = conditionMessage),
+    "Cursor pagination is not supported"
   )
 })
