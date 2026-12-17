@@ -73,7 +73,7 @@ serve_corpus <- function(
     allowed_hosts = allowed_hosts
   )
   message(
-    "Serving ",
+    "Ready. Serving ",
     corpus,
     "\n  Web page: ",
     .api_url(host, port),

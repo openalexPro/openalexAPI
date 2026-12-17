@@ -25,13 +25,20 @@
 #' @param cache_dir Where the database files are kept. Defaults to an `API`
 #'   folder next to `corpus`, i.e. in the project folder (as in openalexPro),
 #'   so the database stays with the corpus it was built from.
+#' @param quiet Build silently. Otherwise each step of a build is reported
+#'   with the time and the time elapsed since the build started (a large
+#'   corpus takes minutes to hours), and why a cached database is not reused.
 #' @return The path of the DuckDB database file, invisibly.
 #' @export
 prepare_corpus <- function(
   corpus,
   rebuild = FALSE,
-  cache_dir = file.path(dirname(corpus), "API")
+  cache_dir = file.path(dirname(corpus), "API"),
+  quiet = FALSE
 ) {
+  if (isTRUE(quiet)) {
+    return(suppressMessages(prepare_corpus(corpus, rebuild, cache_dir)))
+  }
   corpus <- normalizePath(corpus, mustWork = TRUE)
   files <- list.files(
     corpus,
@@ -54,14 +61,47 @@ prepare_corpus <- function(
   prefix <- paste0("oaapi_", substr(.api_md5(corpus), 1, 8), "_")
   db <- file.path(cache_dir, paste0(prefix, key, ".duckdb"))
   if (file.exists(db) && !isTRUE(rebuild)) {
+    message("Using the cached database ", db)
     return(invisible(db))
   }
   dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
+  old_pattern <- paste0("^", prefix, "[0-9a-f]{32}\\.duckdb(\\.wal)?$")
+  stale <- setdiff(
+    list.files(cache_dir, old_pattern, full.names = TRUE),
+    c(db, paste0(db, ".wal"))
+  )
+  message(
+    "Building the database for ",
+    corpus,
+    " (",
+    length(files),
+    " Parquet files, ",
+    .api_size(sum(info$size[seq_along(files)])),
+    "): ",
+    if (isTRUE(rebuild) && file.exists(db)) {
+      "rebuild = TRUE"
+    } else if (length(stale)) {
+      paste0(
+        "the corpus files or the database layout of openalexAPI changed; ",
+        "the old database (",
+        .api_size(sum(file.size(stale))),
+        ") is removed when the new one is done"
+      )
+    } else {
+      "no cached database yet"
+    },
+    ".\nA large corpus takes minutes to hours; written to ",
+    db,
+    ".part"
+  )
+  .api_log$t0 <- Sys.time()
+  on.exit(.api_log$t0 <- NULL, add = TRUE)
   tmp <- paste0(db, ".part")
   unlink(c(tmp, paste0(tmp, ".wal")))
   con <- .api_con(tmp)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
   .api_build(con, files, corpus)
+  .api_step("links table (", length(links), " files)")
   .api_build_links(con, links)
   DBI::dbExecute(
     con,
@@ -75,16 +115,79 @@ prepare_corpus <- function(
       ", now())"
     )
   )
+  n <- DBI::dbGetQuery(con, "SELECT count(*) AS n FROM works")$n
   DBI::dbDisconnect(con, shutdown = TRUE)
-  on.exit()
   file.rename(tmp, db)
-  old <- list.files(
-    cache_dir,
-    paste0("^", prefix, "[0-9a-f]{32}\\.duckdb(\\.wal)?$"),
-    full.names = TRUE
+  .api_step(
+    "done: ",
+    format(n, big.mark = ","),
+    " works, ",
+    .api_size(file.size(db)),
+    ", ",
+    db
   )
-  unlink(setdiff(old, c(db, paste0(db, ".wal"))))
+  .api_log$t0 <- NULL
+  on.exit()
+  old <- list.files(cache_dir, old_pattern, full.names = TRUE)
+  old <- setdiff(old, c(db, paste0(db, ".wal")))
+  if (length(old)) {
+    message(
+      "Removed the old database ",
+      paste(basename(old), collapse = ", "),
+      " (",
+      .api_size(sum(file.size(old))),
+      ")"
+    )
+  }
+  unlink(old)
   invisible(db)
+}
+
+#' Build progress: `t0` is the start of the current build, NULL otherwise
+#' @keywords internal
+#' @noRd
+.api_log <- new.env(parent = emptyenv())
+
+#' Report a build step: `[HH:MM:SS +elapsed] text` (only during a build)
+#' @keywords internal
+#' @noRd
+.api_step <- function(...) {
+  if (is.null(.api_log$t0)) {
+    return(invisible())
+  }
+  s <- as.numeric(Sys.time() - .api_log$t0, units = "secs")
+  message(sprintf(
+    "[%s +%s] %s",
+    format(Sys.time(), "%H:%M:%S"),
+    .api_duration(s),
+    paste0(...)
+  ))
+}
+
+#' Seconds as `12s`, `2m 10s` or `1h 05m`
+#' @keywords internal
+#' @noRd
+.api_duration <- function(s) {
+  s <- round(s)
+  if (s < 60) {
+    paste0(s, "s")
+  } else if (s < 3600) {
+    sprintf("%dm %02ds", s %/% 60, s %% 60)
+  } else {
+    sprintf("%dh %02dm", s %/% 3600, (s %% 3600) %/% 60)
+  }
+}
+
+#' Bytes as `17.9 GB`
+#' @keywords internal
+#' @noRd
+.api_size <- function(bytes) {
+  format(
+    structure(bytes, class = "object_size"),
+    units = "auto",
+    standard = "SI",
+    digits = 1
+  )
 }
 
 #' Version of the database layout; part of the cache key, so a cache built by
@@ -102,6 +205,7 @@ prepare_corpus <- function(
 #' @keywords internal
 #' @noRd
 .api_build <- function(con, files, corpus) {
+  .api_step("reading the schemas of ", length(files), " files")
   wf <- .api_works_files(con, files)
   files <- wf$files
   src <- paste0(
@@ -120,6 +224,7 @@ prepare_corpus <- function(
   # row order is irrelevant (every sort ends on id); lets DuckDB stream the
   # build instead of holding it in memory
   DBI::dbExecute(con, "SET preserve_insertion_order = false")
+  .api_step("checking for works in several files")
   # the window function keeps whole rows in memory (9.6 million snapshot works
   # ran out of 29 GB), so deduplicate only when there are duplicates
   dups <- DBI::dbGetQuery(
@@ -176,6 +281,10 @@ prepare_corpus <- function(
   } else {
     "NULL::STRUCT(id VARCHAR, name VARCHAR)[]"
   }
+  .api_step(
+    "works table",
+    if (dups) " (removing works that are in several files)"
+  )
   DBI::dbExecute(
     con,
     paste0(
@@ -212,11 +321,14 @@ prepare_corpus <- function(
     )
   )
   if (!has("abstract_inverted_index")) {
+    .api_step("abstract_inverted_index from the abstracts")
     .api_add_inverted_index(con)
   }
   if (aii_text) {
+    .api_step("abstract_inverted_index: merging repeated words")
     .api_merge_duplicate_keys(con, src)
   }
+  .api_step("partition keys")
   .api_add_partitions(con, files, corpus)
   .api_add_fts(con)
   invisible(con)
@@ -374,6 +486,11 @@ prepare_corpus <- function(
 #' @noRd
 .api_add_fts <- function(con) {
   for (kind in c("stem", "exact")) {
+    .api_step(
+      "full-text index (",
+      if (kind == "stem") "stemmed, for search" else "exact, for search.exact",
+      ")"
+    )
     tbl <- paste0("oaapi_docs_", kind)
     DBI::dbExecute(
       con,

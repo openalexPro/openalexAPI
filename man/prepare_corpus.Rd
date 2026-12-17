@@ -7,7 +7,8 @@
 prepare_corpus(
   corpus,
   rebuild = FALSE,
-  cache_dir = file.path(dirname(corpus), "API")
+  cache_dir = file.path(dirname(corpus), "API"),
+  quiet = FALSE
 )
 }
 \arguments{
@@ -19,6 +20,10 @@ recursively).}
 \item{cache_dir}{Where the database files are kept. Defaults to an \code{API}
 folder next to \code{corpus}, i.e. in the project folder (as in openalexPro),
 so the database stays with the corpus it was built from.}
+
+\item{quiet}{Build silently. Otherwise each step of a build is reported
+with the time and the time elapsed since the build started (a large
+corpus takes minutes to hours), and why a cached database is not reused.}
 }
 \value{
 The path of the DuckDB database file, invisibly.

@@ -7,7 +7,10 @@ test_that("prepare_corpus() caches by file state and rebuilds on change", {
   expect_identical(prepare_corpus(dir, cache_dir = cache), db1)
   expect_identical(file.mtime(db1), t1)
 
-  Sys.setFileTime(list.files(dir, full.names = TRUE)[[1]], Sys.time() + 60)
+  Sys.setFileTime(
+    list.files(dir, "parquet$", recursive = TRUE, full.names = TRUE)[[1]],
+    Sys.time() + 60
+  )
   db2 <- prepare_corpus(dir, cache_dir = cache)
   expect_false(identical(db2, db1))
   expect_false(file.exists(db1))
@@ -296,10 +299,59 @@ test_that("filter columns whose type differs between files are cast back", {
 
 test_that("structs that differ only in field order are not reported", {
   # corpus_jq's two files have `ids` with the fields in different order
+  expect_no_message(
+    prepare_corpus(fixture("corpus_jq"), cache_dir = withr::local_tempdir()),
+    message = "different types"
+  )
+})
+
+test_that("a build reports why it runs, each step and the result", {
+  dir <- withr::local_tempdir()
+  file.copy(fixture("corpus_jq"), dir, recursive = TRUE)
+  dir <- file.path(dir, "corpus_jq")
+  cache <- withr::local_tempdir()
+  m <- capture_messages(prepare_corpus(dir, cache_dir = cache))
+  expect_match(
+    m[[1]],
+    "Building the database .*2 Parquet files.*no cached database yet"
+  )
+  step <- "^\\[\\d\\d:\\d\\d:\\d\\d \\+\\d+s\\] "
+  for (s in c(
+    "works table",
+    "partition keys",
+    "full-text index \\(stemmed",
+    "links table",
+    "done: 369 works"
+  )) {
+    expect_true(any(grepl(paste0(step, s), m)), label = s)
+  }
+  expect_match(
+    capture_messages(prepare_corpus(dir, cache_dir = cache)),
+    "Using the cached database"
+  )
+  # a changed corpus: the reason, and the old database removed at the end
+  Sys.setFileTime(
+    list.files(dir, "parquet$", recursive = TRUE, full.names = TRUE)[[1]],
+    Sys.time() + 60
+  )
+  m <- capture_messages(prepare_corpus(dir, cache_dir = cache))
+  expect_match(m[[1]], "corpus files or the database layout")
+  expect_match(m[[length(m)]], "Removed the old database oaapi_")
+  expect_length(list.files(cache, "duckdb$"), 1)
+  m <- capture_messages(prepare_corpus(dir, cache_dir = cache, rebuild = TRUE))
+  expect_match(m[[1]], "rebuild = TRUE")
   expect_no_message(prepare_corpus(
-    fixture("corpus_jq"),
-    cache_dir = withr::local_tempdir()
+    dir,
+    cache_dir = cache,
+    rebuild = TRUE,
+    quiet = TRUE
   ))
+})
+
+test_that("durations read as seconds, minutes or hours", {
+  expect_equal(.api_duration(12.4), "12s")
+  expect_equal(.api_duration(130), "2m 10s")
+  expect_equal(.api_duration(3900), "1h 05m")
 })
 
 test_that("a snapshot corpus (inverted index as a JSON string) is read as a MAP", {
