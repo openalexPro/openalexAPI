@@ -20,7 +20,7 @@
       </div>
 
       <div id="classic" class="panel">
-        <label for="search">Search (title and abstract)</label>
+        <label for="search" id="searchlabel">Search (title and abstract)</label>
         <div class="row search">
           <input id="search" type="search" placeholder="coral bleaching, &quot;exact phrase&quot;, a OR b, a NOT b">
           <span class="check"><input id="exact" type="checkbox"> <label for="exact">exact</label></span>
@@ -43,7 +43,13 @@
 
       <div class="row controls">
         <label>Group by
-          <select id="groupby"><option value="">— none —</option></select>
+          <select id="groupby" class="groupby"><option value="">— none —</option></select>
+        </label>
+        <label>then by
+          <select id="groupby2" class="groupby" disabled><option value="">— none —</option></select>
+        </label>
+        <label>then by
+          <select id="groupby3" class="groupby" disabled><option value="">— none —</option></select>
         </label>
         <label>Sort
           <select id="sort"></select>
@@ -62,7 +68,8 @@
         <p><strong id="count"></strong> <span id="time" class="muted"></span></p>
         <button id="copy" type="button" title="Copy the API URL of this query, e.g. for openalexPro::pro_fetch()">Copy API URL</button>
       </div>
-      <p id="oqlecho" class="muted" hidden>OQL: <code></code></p>
+      <p id="oqlecho" class="muted" hidden>OQL: <code></code>
+        <button id="editoql" type="button" title="Put this OQL into the OQL box to change it">Edit as OQL</button></p>
     </section>
 
     <p id="error" class="error" role="alert" hidden></p>

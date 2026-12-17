@@ -303,7 +303,13 @@ serve_corpus <- function(
             group_by = intersect(
               names(.api_groups_works(ctx$con)),
               names(reg)[ok]
-            )
+            ),
+            # columns to sort by (from_/to_ dates are filters on a column)
+            sort = I(sort(names(reg)[
+              ok &
+                !vapply(reg, function(e) is.null(e$sort), TRUE) &
+                !grepl("^(from|to)_", names(reg))
+            ]))
           ))
         )
       }),

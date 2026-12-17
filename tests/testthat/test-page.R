@@ -118,6 +118,46 @@ test_that("group keys become filter values; grouped responses are recognised", {
   expect_equal(ctx$call("OAQ.parseBody", '{"a":1}', 200L), list(a = 1L))
 })
 
+test_that("several Group by menus and clicks on nested groups", {
+  ctx <- page_js()
+  expect_equal(
+    ctx$call("OAQ.groupByValue", list("type", "", "publication_year")),
+    "type,publication_year"
+  )
+  expect_equal(ctx$call("OAQ.groupByValue", list("type", "type")), "type")
+  expect_equal(ctx$call("OAQ.groupByValue", list("", "")), "")
+  expect_equal(
+    ctx$call(
+      "OAQ.narrowFilter",
+      " is_oa:true ",
+      list("type", "authorships.countries"),
+      list(
+        "https://openalex.org/types/article",
+        "https://openalex.org/countries/CH"
+      )
+    ),
+    "is_oa:true,type:article,authorships.countries:CH"
+  )
+  expect_equal(
+    ctx$call("OAQ.narrowFilter", "", list("policy_doc_type", "x"), list("Law")),
+    "policy_doc_type:Law"
+  )
+  expect_equal(
+    build(
+      ctx,
+      list(
+        mode = "classic",
+        groupBy = "type,publication_year",
+        filter = "",
+        search = "",
+        perPage = 25
+      ),
+      1
+    ),
+    "/works?group_by=type%2Cpublication_year&per_page=25&page=1"
+  )
+})
+
 test_that("the URLs the page builds are accepted by the server", {
   skip_on_cran()
   skip_if_offline("api.openalex.org") # classic URLs and OQL are translated
@@ -140,6 +180,15 @@ test_that("the URLs the page builds are accepted by the server", {
       exact = TRUE,
       groupBy = "authorships.countries",
       sort = "key:asc",
+      perPage = 25
+    ),
+    list(
+      mode = "classic",
+      filter = "",
+      search = "",
+      exact = FALSE,
+      groupBy = "type,publication_year",
+      sort = "",
       perPage = 25
     ),
     list(

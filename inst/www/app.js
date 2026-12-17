@@ -3,7 +3,8 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const state = { mode: "classic", page: 1, lastForm: null, groupCol: null, seq: 0, columns: null };
+const state = { mode: "classic", page: 1, lastForm: null, groupCols: [], seq: 0, columns: null, sortable: [] };
+const GROUP_IDS = ["groupby", "groupby2", "groupby3"];
 const SORTS = [
   ["", "Default (relevance with a search, else most cited)"],
   ["cited_by_count:desc", "Most cited"],
@@ -30,6 +31,14 @@ function setSorts(grouped) {
     const col = v.split(":")[0];
     return !v || col === "relevance_score" || !state.columns || state.columns.includes(col);
   });
+  if (!grouped) {
+    // the corpus's other sortable columns (dates, counts, extra columns), from /corpus
+    const have = new Set(sorts.map(([v]) => v.split(":")[0]));
+    for (const c of state.sortable) {
+      if (have.has(c)) continue;
+      sorts.push([c + ":desc", c + " (highest first)"], [c + ":asc", c + " (lowest first)"]);
+    }
+  }
   sel.replaceChildren(...sorts.map(([v, t]) => el("option", { value: v, text: t })));
   if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
 }
@@ -41,7 +50,22 @@ function setMode(mode) {
   $("classic").hidden = mode !== "classic";
   $("oql").hidden = mode !== "oql";
   // OQL says itself what to count by ("count of works by type")
-  $("groupby").disabled = mode === "oql";
+  syncGroupMenus();
+}
+
+// A further Group by menu is open only when the one before is set
+function syncGroupMenus() {
+  GROUP_IDS.forEach((id, i) => {
+    const prev = i === 0 ? "x" : $(GROUP_IDS[i - 1]).value;
+    const off = state.mode === "oql" || !prev || (i > 0 && $(GROUP_IDS[i - 1]).disabled);
+    $(id).disabled = off;
+    if (off && i > 0) $(id).value = "";
+  });
+  setSorts(groupCols().length > 0);
+}
+
+function groupCols() {
+  return state.mode === "classic" ? OAQ.groupByValue(GROUP_IDS.map((id) => $(id).value)).split(",").filter(Boolean) : [];
 }
 
 // The form's values (see OAQ.buildUrl in query.js)
@@ -49,7 +73,7 @@ function form() {
   return {
     mode: state.mode, oql: $("oqltext").value, filter: $("filter").value,
     search: $("search").value, exact: $("exact").checked,
-    groupBy: state.mode === "classic" ? $("groupby").value : "",
+    groupBy: groupCols().join(","),
     sort: $("sort").value, perPage: Number($("perpage").value),
   };
 }
@@ -68,7 +92,7 @@ async function run(resetPage = true) {
     if (seq !== state.seq) return;
     if (!resp.ok) return showError(errorText(data, resp.status));
     state.lastForm = f;
-    state.groupCol = f.groupBy || null;
+    state.groupCols = f.groupBy ? f.groupBy.split(",") : [];
     render(data);
   } catch (e) {
     if (seq === state.seq) showError("Request failed: " + e.message);
@@ -126,28 +150,34 @@ function renderRecords(rows, m) {
 }
 
 function renderGroups(groups, m) {
-  const max = Math.max(...groups.map((g) => g.count), 1);
-  const list = document.querySelector("#groups .bars");
-  list.replaceChildren(...groups.map((g) => {
-    const name = g.key_display_name ?? g.key;
-    // clicking a group narrows the filters to it
-    const label = g.key === "unknown" || !state.groupCol
-      ? el("span", { class: "label", title: g.key, text: name })
-      : el("button", { type: "button", class: "label", title: "Filter on " + g.key, text: name });
-    if (label.tagName === "BUTTON") label.addEventListener("click", () => narrow(g.key));
-    const bar = el("span", { class: "bar" });
-    bar.style.width = (100 * g.count / max) + "%";
-    return el("li", {}, label, el("span", { class: "track" }, bar, el("span", { class: "n", text: g.count.toLocaleString() })));
-  }));
+  document.querySelector("#groups .bars").replaceChildren(...groupItems(groups, []));
   pager("gprev", "gnext", "gpageinfo", m, groups.length);
 }
 
-function narrow(key) {
-  const value = OAQ.groupFilterValue(key);
-  const f = $("filter").value.trim();
-  $("filter").value = (f ? f + "," : "") + state.groupCol + ":" + value;
-  $("groupby").value = "";
-  setSorts(false);
+// One bar per group; with several dimensions, each group's own groups
+// (`groups`) are listed under it. `path`: the keys of the groups above.
+function groupItems(groups, path) {
+  const max = Math.max(...groups.map((g) => g.count), 1);
+  return groups.map((g) => {
+    const name = g.key_display_name ?? g.key;
+    const keys = [...path, g.key];
+    // clicking a group narrows the filters to it (and to the groups above it)
+    const label = g.key === "unknown" || keys.length > state.groupCols.length
+      ? el("span", { class: "label", title: g.key, text: name })
+      : el("button", { type: "button", class: "label", title: "Filter on " + keys.join(", "), text: name });
+    if (label.tagName === "BUTTON") label.addEventListener("click", () => narrow(keys));
+    const bar = el("span", { class: "bar" });
+    bar.style.width = (100 * g.count / max) + "%";
+    const sub = g.groups?.length ? el("ol", { class: "bars" }, ...groupItems(g.groups, keys)) : null;
+    return el("li", {}, label, el("span", { class: "track" }, bar, el("span", { class: "n", text: g.count.toLocaleString() })), sub);
+  });
+}
+
+function narrow(keys) {
+  if (keys.includes("unknown")) return;
+  $("filter").value = OAQ.narrowFilter($("filter").value, state.groupCols, keys);
+  GROUP_IDS.forEach((id) => { $(id).value = ""; });
+  syncGroupMenus();
   run();
 }
 
@@ -170,7 +200,8 @@ async function loadCorpus() {
     const c = await (await fetch("/corpus")).json();
     $("corpus").textContent = `${c.works.toLocaleString()} works · ${c.corpus}`;
     state.columns = c.columns || null;
-    setSorts($("groupby").value !== "");
+    state.sortable = c.sort || [];
+    if ((c.fulltext || []).length) $("searchlabel").textContent = "Search (title, abstract and full text)";
     $("filters").replaceChildren(...c.filters.map((f) => {
       const b = el("button", { type: "button", text: f });
       b.addEventListener("click", () => {
@@ -180,7 +211,10 @@ async function loadCorpus() {
       });
       return b;
     }));
-    for (const g of c.group_by || []) $("groupby").append(el("option", { value: g, text: g }));
+    for (const id of GROUP_IDS) {
+      for (const g of c.group_by || []) $(id).append(el("option", { value: g, text: g }));
+    }
+    syncGroupMenus();
   } catch (e) {
     $("corpus").textContent = "Could not read /corpus: " + e.message;
   }
@@ -188,11 +222,17 @@ async function loadCorpus() {
 
 document.querySelectorAll(".modes button").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
 $("query").addEventListener("submit", (e) => { e.preventDefault(); run(); });
-$("groupby").addEventListener("change", () => setSorts($("groupby").value !== ""));
+for (const id of GROUP_IDS) $(id).addEventListener("change", syncGroupMenus);
 $("prev").addEventListener("click", () => step(-1));
 $("next").addEventListener("click", () => step(1));
 $("gprev").addEventListener("click", () => step(-1));
 $("gnext").addEventListener("click", () => step(1));
+// the OQL OpenAlex translated the query to, into the OQL box to refine it
+$("editoql").addEventListener("click", () => {
+  $("oqltext").value = $("oqlecho").querySelector("code").textContent;
+  setMode("oql");
+  $("oqltext").focus();
+});
 $("copy").addEventListener("click", async () => {
   if (!state.lastForm) return;
   // the query only, without the page's select / per_page / page
