@@ -344,7 +344,7 @@ test_that("a build reports why it runs, each step and the result", {
     dir,
     cache_dir = cache,
     rebuild = TRUE,
-    quiet = TRUE
+    verbose = FALSE
   ))
 })
 

@@ -422,15 +422,26 @@ The query structure is the same as in OpenAlex:
 
 A negated filter also matches works without the field, as in OpenAlex.
 `cites` and `cited_by` work within the corpus: `cited_by:W1` lists the works
-of the corpus that W1 cites. `authorships.institutions.lineage` matches an
+of the corpus that W1 cites.
+
+A filter can also take a whole query as its value, a *set of works*
+(OQL: `get works where it cites a work in the set (get works where …)`;
+OQO: `{"column_id": "referenced_works", "operator": "in", "value": {<OQO>}}`).
+`referenced_works` finds the works citing a work of the set, `cited_by` the
+works cited by one, and any `group_by` column compares the values: with
+`walks` in the set (OQL: `then, get authors of those works`) the set holds
+those values instead of works, e.g. the works by the authors of the set.
+Sets can be negated and nested. A walk with its own `where` (filtering the
+authors or institutions themselves, e.g. by h-index) needs those entities and
+is refused. `authorships.institutions.lineage` matches an
 institution and every institution below it (a university finds its
 faculties).
 
 # group_by
 
-One `group_by` dimension per query is supported, on the columns `/corpus`
-lists under `group_by`. Dates, `fwci`, `doi` and `cited_by` cannot be grouped
-by, as in OpenAlex.
+Up to three `group_by` dimensions per query are supported, on the columns
+`/corpus` lists under `group_by`. Dates, `fwci`, `doi` and `cited_by` cannot
+be grouped by, as in OpenAlex.
 
 - **Counting:** each work counts once per key. List columns (countries,
   authors, topics, …) are unpacked first. Filters and search apply before
@@ -442,6 +453,11 @@ by, as in OpenAlex.
   keys sort as numbers), `count:asc` or `count:desc`.
 - **Missing values:** `group_by=column:include_unknown` adds the works
   without a value as the group `unknown`.
+- **Several dimensions** (`group_by=type,publication_year`, OQL `group by
+  type, year`), as in OpenAlex: each group holds the groups of the next
+  dimension under `groups`; `per_page` and `sort` apply at every level, and
+  paging with `page` to the first. Cursor paging, true/false columns and the
+  topic hierarchy (domain, field, subfield) are refused there, as by OpenAlex.
 - **Display names** for countries, languages and licenses are their codes
   ("CH"), where OpenAlex shows the full name ("Switzerland"): the corpus has
   no names for them.

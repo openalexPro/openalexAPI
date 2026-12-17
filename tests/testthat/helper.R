@@ -6,7 +6,7 @@ fixture_db <- function(name = "corpus_jq") {
   prepare_corpus(
     fixture(name),
     cache_dir = file.path(tempdir(), "oaapi-cache"),
-    quiet = TRUE
+    verbose = FALSE
   )
 }
 

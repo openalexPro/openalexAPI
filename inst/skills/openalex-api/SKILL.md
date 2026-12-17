@@ -26,8 +26,8 @@ srv$kill()
 
 `serve_corpus(corpus, port = 8000L, host = "127.0.0.1", api_key = NULL,
 root = "https://api.openalex.org", block = TRUE, allowed_hosts = NULL, ...)`;
-`...` goes to `prepare_corpus()` (e.g. `cache_dir`, `rebuild`, `quiet`). A build reports why it
-runs and each step with the elapsed time; `quiet = TRUE` silences it.
+`...` goes to `prepare_corpus()` (e.g. `cache_dir`, `rebuild`, `verbose`). A build reports why it
+runs and each step with the elapsed time; `verbose = FALSE` silences it.
 
 - `host = "127.0.0.1"` (default) serves only this computer. Any other host
   (e.g. `"0.0.0.0"`) opens the corpus to the network, with a warning and no
@@ -118,7 +118,7 @@ openalexAPI registers no settings or keyring entries in openalexEcosystemCore;
 - Counts come from the corpus, not all of OpenAlex. Search covers title and
   abstract only; the stemmer folds more forms than OpenAlex's.
 - Refused with HTTP 400 (named in the message): collections, semantic search,
-  `group_by` on several dimensions, OQL comparisons and nested queries.
+  `group_by` with bins or conditions, walks with `where`, OQL comparisons.
 - `group_by` display names for countries, languages and licenses are codes.
 - An openalexPro corpus has no `links/`, so `/links` is empty (citations are in
   `referenced_works`).

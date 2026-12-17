@@ -91,7 +91,16 @@ OQO --> oqo_to_sql() (registry) --> .api_execute() / .api_execute_groups() --> J
 - **Samples** must be identical on every page: always seeded (from the query if none), input
   ordered by `oaapi_id`, `SET threads = 1` for the query.
 - **Grouped requests** run the filter once into temp tables (`oaapi_m`, `oaapi_g`); fine on the
-  read-only connection, requests are handled one at a time.
+  read-only connection, requests are handled one at a time. Further dimensions (`group$inner`,
+  up to 3) add `ks2`, `ks3` to `oaapi_m`; `.api_nested_groups()` counts each level for the
+  kept paths of the level above only. Rules follow OpenAlex's `core/group_by/buckets.py`
+  (github.com/ourresearch/openalex-elastic-api): `per_page`/sort at every level, no cursor,
+  no booleans or topic hierarchy; sets follow `query_translation/walk_exec.py`.
+- **Sets of works** (`{"operator": "in", "value": <OQO>}`): the set is compiled by
+  `.api_oqo_sql(top = FALSE)` into a prelude temp table `oaapi_q<n>(g)` (work IDs, or the
+  `walks` column's group identities), compared with `list_has_any(<keys>, ...)`
+  (`.api_set_keys()`: group identities, `oaapi_refs` for `referenced_works`). Temp names are
+  numbered by a shared `state` so nested levels never collide.
 - **Errors**: `.api_abort(message, status, body)`; DuckDB binder errors (a struct field the
   corpus lacks) become a 400 in `.api_get()`.
 
@@ -170,9 +179,10 @@ delete `README.html`.
 
 ## Coverage and parity
 
-- `tools/oql_coverage.R` runs OpenAlex's OQL example corpus (156 of 174 runnable works queries
-  run; the rest need collections, semantic search, multi-dimension `group_by`, comparisons or
-  nested `in (...)` queries). Run it after adding registry columns.
+- `tools/oql_coverage.R` runs OpenAlex's OQL example corpus (155 of 174 runnable works queries
+  run, 2026-12-17; the rest need collections, semantic search, funders in the fixture, or
+  pipeline `group_by` keys `where`/`values`/`bins`/`conditions`, which are refused, not
+  ignored). Run it after adding registry columns.
 - `tools/live_parity.R` compares counts and groups with OpenAlex on a downloaded corpus; filter
   and group checks must be equal, full-text searches differ (OpenAlex also searches full
   texts).
