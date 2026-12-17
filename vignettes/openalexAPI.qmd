@@ -397,8 +397,8 @@ pro_fetch(
 )
 ```
 
-The web page's **Copy API URL** button gives the URL of the query shown, ready
-for `pro_fetch()`.
+The web page's **Share** menu copies the URL of the query shown (**API URL**),
+ready for `pro_fetch()`.
 
 # Filters
 
@@ -500,6 +500,7 @@ texts, and `has_fulltext` filters and groups the works that have one.
 |---|---|
 | `search=`, `fulltext.search`, `default.search` | title, abstract and full text (`<prefix>_fulltext`) |
 | `filter=title_and_abstract.search:` | title and abstract |
+| `filter=title_abstract_keywords.search:`, OQL `about` | title, abstract and the work's `keywords` |
 | `filter=title.search:` (`display_name.search`) | title |
 | `filter=abstract.search:` | abstract |
 | `search.exact=` and the `.search.exact` filters | the same, without stemming or stop words |
@@ -537,10 +538,20 @@ The differences from OpenAlex:
 
 # The web page
 
-<http://127.0.0.1:8000/> opens a page with two modes:
+<http://127.0.0.1:8000/> opens a page with three modes:
 
 - **Search & filters:** a search box (with an "exact" switch), a filter string
   in OpenAlex syntax, and a clickable list of the supported filters.
+- **Builder:** a query editor of numbered lines, as in OpenAlex's
+  Advanced search. Each line is a field pill and a value; `&…` adds a line
+  (a field from a searchable menu, or "Either / or …" for alternatives
+  joined by `or`); clicking a field pill changes its operator (`=`, `≥`,
+  `before`, `has`, …), negates it or removes it; Enter runs the query. The
+  fields are the corpus's filters, its extra columns included. Switching
+  between the three modes carries the query over (translated by OpenAlex)
+  where the other mode can express it. The builder writes an OQO, which runs offline; the OQL it stands
+  for is shown as you edit (from OpenAlex's free translation; queries on the
+  corpus's own columns have none).
 - **OQL:** a box for an OQL query.
 
 Records show title, authors, year, type, citations and relevance, with
@@ -551,7 +562,11 @@ next dimension under it, and clicking a bar narrows the filters to that group
 (and the groups above it). An OQL `group by a, b` is shown the same way. The
 page also shows the OQL that OpenAlex translated the query to, with an
 **Edit as OQL** button that puts it into the OQL box to refine it, OpenAlex's
-error messages, and the **Copy API URL** button. The search box says when the
+error messages, and a **Share** menu that copies the query as a **Link** (this
+page with the query, for people: it fills the form and runs the query), as
+**OQL**, as an **API URL** (for openalexPro and other clients) or as an
+**OQO** (JSON, for agents). The address bar holds the query as well, so a
+reload or a bookmark keeps it. The search box says when the
 corpus's full texts are searched too. It works in light and dark mode
 and at phone width.
 

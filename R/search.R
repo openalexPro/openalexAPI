@@ -16,6 +16,7 @@
 .api_search_fields <- c(
   fulltext = "title,abstract,fulltext",
   title_and_abstract = "title,abstract",
+  title_abstract_keywords = "title,abstract,keywords", # OQL "about"
   display_name = "title",
   abstract = "abstract"
 )
@@ -70,6 +71,7 @@
   }
   list(
     need = "authorships",
+    kind = "search",
     sort = NULL,
     missing = NULL,
     search = TRUE,
@@ -291,6 +293,7 @@
     fields,
     "title,abstract,fulltext" = "concat_ws(' ', oaapi_title, oaapi_abstract, oaapi_fulltext)",
     "title,abstract" = "concat_ws(' ', oaapi_title, oaapi_abstract)",
+    "title,abstract,keywords" = "concat_ws(' ', oaapi_title, oaapi_abstract, oaapi_keywords)",
     "title" = "coalesce(oaapi_title, '')",
     "abstract" = "coalesce(oaapi_abstract, '')"
   )
@@ -305,6 +308,7 @@
   }
   list(
     need = "id",
+    kind = "search",
     sort = NULL,
     missing = NULL,
     search = TRUE,

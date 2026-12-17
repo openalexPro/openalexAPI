@@ -91,7 +91,7 @@ pro_fetch(
 )
 ```
 
-The web page's **Copy API URL** button gives a URL ready for this.
+The web page's **Share** menu (API URL) gives a URL ready for this.
 
 ## Compiler
 

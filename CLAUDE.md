@@ -85,6 +85,8 @@ OQO --> oqo_to_sql() (registry) --> .api_execute() / .api_execute_groups() --> J
   Full texts: text columns `<prefix>_fulltext` (`.api_fulltext_columns()`, e.g.
   `policy_fulltext`) are joined into `oaapi_fulltext`, a third FTS field searched by
   `fulltext.search` only (as OpenAlex); `has_fulltext` = `oaapi_fulltext IS NOT NULL`.
+  Keyword names (`keywords[].display_name`) are `oaapi_keywords`, a fourth FTS field, searched
+  by `title_abstract_keywords.search` (OQL `about`).
 - **Search terms are computed once per request** (`oqo_to_sql()$prelude`, run by
   `.api_run_prelude()`): each BM25 query into a temp table `oaapi_s<n>(i, s)`, the leaf is
   `oaapi_id IN (SELECT i FROM oaapi_s<n>)`, the score one lookup in `oaapi_score`. Never put
@@ -176,7 +178,10 @@ delete `README.html`.
 - openalexPro round trips (`pro_fetch(pro_query(..., endpoint = local))`, `via = "url"` and
   `"oqo"`, multi-page, grouped, search) are the compatibility contract: keep them passing.
 - `test-page.R` runs `inst/www/query.js` with V8; keep page logic that can be pure in
-  `query.js`.
+  `query.js` (URLs, `builderOqo()` / `builderLeaf()` of the query builder, `narrowFilter()`).
+  The builder's operators per field come from each registry entry's `kind` (set by the
+  `.reg_*` helpers and search entries; `/corpus` `kinds`). The server reads the page files
+  once at startup: restart it to see page edits.
 
 ## Branching
 

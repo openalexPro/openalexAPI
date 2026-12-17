@@ -86,6 +86,7 @@
   force(expr) # built in loops: no lazy promise
   list(
     need = need,
+    kind = "number",
     sort = expr,
     missing = paste(expr, "IS NULL"),
     cond = function(op, v, con, column) {
@@ -99,6 +100,7 @@
   force(expr) # built in loops: no lazy promise
   list(
     need = need,
+    kind = "date",
     sort = expr,
     missing = if (is.null(fixed_op)) paste(expr, "IS NULL"),
     cond = function(op, v, con, column) {
@@ -116,6 +118,7 @@
   force(expr) # built in loops: no lazy promise
   list(
     need = need,
+    kind = "text",
     sort = expr,
     missing = paste(expr, "IS NULL"),
     cond = function(op, v, con, column) {
@@ -136,6 +139,7 @@
   force(expr) # built in loops: no lazy promise
   list(
     need = need,
+    kind = "text",
     sort = NULL,
     missing = .reg_empty(expr),
     cond = function(op, v, con, column) {
@@ -156,6 +160,7 @@
   force(expr) # built in loops: no lazy promise
   list(
     need = need,
+    kind = "id",
     sort = NULL,
     missing = paste(expr, "IS NULL"),
     cond = function(op, v, con, column) {
@@ -175,6 +180,7 @@
   force(expr) # built in loops: no lazy promise
   list(
     need = need,
+    kind = "id",
     sort = NULL,
     missing = .reg_empty(expr),
     cond = function(op, v, con, column) {
@@ -193,14 +199,24 @@
 # A boolean column, or a condition (`has_doi`): true -> it, false -> its negation
 .reg_bool <- function(expr, need) {
   force(expr) # built in loops: no lazy promise
-  list(need = need, sort = NULL, cond = function(op, v, con, column) {
-    .api_op(op, column, "is")
-    if (.api_bool(v, column)) {
-      paste0("(", expr, ")")
-    } else {
-      paste0("NOT (", expr, ")")
+  list(
+    need = need,
+    kind = "boolean",
+    sort = NULL,
+    cond = function(
+      op,
+      v,
+      con,
+      column
+    ) {
+      .api_op(op, column, "is")
+      if (.api_bool(v, column)) {
+        paste0("(", expr, ")")
+      } else {
+        paste0("NOT (", expr, ")")
+      }
     }
-  })
+  )
 }
 
 # -- the registry -----------------------------------------------------------------
@@ -367,6 +383,7 @@
     "ids.pmid" = .reg_id("ids.pmid", "ids"),
     "ids.pmcid" = .reg_id("ids.pmcid", "ids"),
     "doi" = list(
+      kind = "id",
       need = "doi",
       sort = NULL,
       missing = "oaapi_doi IS NULL",
@@ -380,6 +397,7 @@
     ),
     # `cites:` -- works of the corpus whose references contain the ID
     "referenced_works" = list(
+      kind = "id",
       need = "referenced_works",
       sort = NULL,
       missing = .reg_empty("oaapi_refs"),
@@ -394,6 +412,7 @@
     ),
     # works the given work cites, as far as they are in the corpus
     "cited_by" = list(
+      kind = "id",
       need = "referenced_works",
       sort = NULL,
       cond = function(op, v, con, column) {
