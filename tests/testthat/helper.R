@@ -53,14 +53,19 @@ leaf <- function(column_id, value, operator = NULL, is_negated = FALSE) {
 # frame. Returns its root URL. httpuv::randomPort() only checks that a port is
 # free when it picks it; another process can take it before the server binds
 # ("Failed to create server"), so that is retried on a new port.
-local_server <- function(corpus = fixture("corpus_jq"), env = parent.frame()) {
+local_server <- function(
+  corpus = fixture("corpus_jq"),
+  env = parent.frame(),
+  ...
+) {
+  args <- list(...) # more serve_corpus() arguments
   skip_if_not_installed("callr")
   cache <- file.path(tempdir(), "oaapi-cache")
   pkg <- normalizePath(test_path("..", ".."))
   for (attempt in 1:5) {
     port <- httpuv::randomPort()
     p <- callr::r_bg(
-      function(pkg, corpus, port, cache) {
+      function(pkg, corpus, port, cache, args) {
         # a source tree (devtools::test) has R/; an installed package (covr,
         # R CMD check) has a DESCRIPTION but no sources, so load it instead
         if (
@@ -71,13 +76,17 @@ local_server <- function(corpus = fixture("corpus_jq"), env = parent.frame()) {
         } else {
           library(openalexAPI)
         }
-        serve_corpus(corpus, port = port, cache_dir = cache)
+        do.call(
+          serve_corpus,
+          c(list(corpus, port = port, cache_dir = cache), args)
+        )
       },
       args = list(
         pkg = pkg,
         corpus = normalizePath(corpus),
         port = port,
-        cache = cache
+        cache = cache,
+        args = args
       )
     )
     withr::defer(p$kill(), envir = env)

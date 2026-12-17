@@ -12,6 +12,7 @@ serve_corpus(
   root = "https://api.openalex.org",
   block = TRUE,
   allowed_hosts = NULL,
+  download_limit = 1e+05,
   ...
 )
 }
@@ -35,6 +36,11 @@ from reading a local server through DNS rebinding. The default, \code{NULL},
 allows \verb{127.0.0.1}, \code{localhost} and \verb{::1} when \code{host} is one of them, and
 any name otherwise. Behind a reverse proxy or tunnel on the same machine,
 add the public name, e.g. \code{c("openalex.example.org", "127.0.0.1", "localhost")}. \code{"*"} allows any name.}
+
+\item{download_limit}{Most works one download (\code{format=parquet}) may hold;
+a query with more is refused (HTTP 400) rather than cut short. \code{Inf}: no
+limit; \code{0}: downloads off. A download is written to a temporary file
+first, so it needs disk space and time on the server.}
 
 \item{...}{Passed to \code{\link[=prepare_corpus]{prepare_corpus()}}.}
 }

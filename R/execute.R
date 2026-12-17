@@ -50,7 +50,15 @@
   sql <- oqo_to_sql(oqo, con, ctx$columns)
   drop_temp <- .api_run_prelude(con, sql) # search terms, computed once
   on.exit(drop_temp(), add = TRUE)
+  if (!is.null(view$format) && !identical(view$format, "parquet")) {
+    .api_abort("`format` takes only `parquet` (the works, complete).")
+  }
   if (!is.null(sql$group)) {
+    if (!is.null(view$format)) {
+      .api_abort(
+        "`format=parquet` downloads works; it cannot be combined with `group_by`."
+      )
+    }
     if (!is.null(oqo$sample)) {
       .api_abort("`sample` cannot be combined with `group_by`.")
     }
@@ -105,6 +113,9 @@
     paste0("(", sql$score %||% "NULL", ")"),
     q
   )
+  if (!is.null(view$format)) {
+    return(.api_download(ctx, count, paste(expr, "AS", q), from, order))
+  }
   rows <- .api_get(
     con,
     paste0(
@@ -143,6 +154,52 @@
     paste(rows, collapse = ","),
     ']',
     ',"group_by":[]}'
+  )
+}
+
+#' A download: all works of the query, complete, as one Parquet file
+#'
+#' Refused (400) above `ctx$download_limit` works rather than cut short. The
+#' file is written to the server's download folder and streamed by the
+#' response; files from earlier downloads are removed once an hour old.
+#' @return `list(file, name)` for the route to stream.
+#' @keywords internal
+#' @noRd
+.api_download <- function(ctx, count, cols, from, order) {
+  limit <- ctx$download_limit %||% Inf
+  if (limit == 0) {
+    .api_abort("Downloads are turned off on this server.")
+  }
+  if (count > limit) {
+    .api_abort(sprintf(
+      "This query has %s works; a download holds at most %s on this server (serve_corpus(download_limit = )). Narrow the query, or page through it with `cursor`.",
+      format(count, big.mark = ","),
+      format(limit, big.mark = ",")
+    ))
+  }
+  # ponytail: age-based cleanup; a download slower than an hour loses its file
+  old <- list.files(ctx$download_dir, full.names = TRUE)
+  old <- old[difftime(Sys.time(), file.mtime(old), units = "hours") > 1]
+  unlink(old)
+  file <- tempfile("works-", ctx$download_dir, ".parquet")
+  .api_get(
+    ctx$con,
+    paste0(
+      "COPY (SELECT ",
+      paste(cols, collapse = ", "),
+      " FROM ",
+      from,
+      " w ORDER BY ",
+      paste(order, collapse = ", "),
+      ") TO ",
+      DBI::dbQuoteLiteral(ctx$con, file),
+      " (FORMAT parquet, COMPRESSION zstd)"
+    ),
+    exec = TRUE
+  )
+  list(
+    file = file,
+    name = sprintf("works-%s.parquet", format(Sys.time(), "%Y%m%d-%H%M%S"))
   )
 }
 

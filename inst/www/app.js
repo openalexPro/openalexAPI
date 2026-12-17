@@ -98,6 +98,7 @@ async function run(resetPage = true) {
     if (!resp.ok) return showError(errorText(data, resp.status));
     state.lastForm = f;
     state.lastQuery = data.meta?.x_query || null;
+    state.lastCount = OAQ.isGrouped(data) ? null : data.meta?.count ?? null;
     state.groupCols = f.groupBy ? f.groupBy.split(",") : [];
     // the address bar holds the query: reload, bookmark or share it
     history.replaceState(null, "", location.pathname + OAQ.pageLink(f));
@@ -470,6 +471,7 @@ async function loadCorpus() {
     state.columns = c.columns || null;
     state.sortable = c.sort || [];
     state.kinds = c.kinds || {};
+    state.downloadLimit = c.download_limit ?? Infinity; // null: no limit
     if ((c.fulltext || []).length) $("searchlabel").textContent = "Search (title, abstract and full text)";
     $("filters").replaceChildren(...c.filters.map((f) => {
       const b = el("button", { type: "button", text: f });
@@ -527,6 +529,25 @@ $("share").addEventListener("click", () => {
   items.push({ label: "API URL", note: "for openalexPro::pro_query() and other clients",
                act: () => copyText(location.origin + OAQ.buildUrl(f), "API URL") });
   if (oqo) items.push({ label: "OQO", note: "JSON object (for agents)", act: () => copyText(JSON.stringify(oqo, null, 2), "OQO") });
+  // the works themselves, complete (not for grouped results)
+  if (state.lastCount != null) {
+    const n = state.lastCount;
+    const lim = state.downloadLimit;
+    items.push({ sep: true });
+    if (lim === 0) {
+      items.push({ label: "Parquet file", note: "downloads are turned off on this server", act: () => {} });
+    } else if (n > lim) {
+      items.push({ label: "Parquet file", note: `${n.toLocaleString()} works: over this server's limit of ${lim.toLocaleString()}; narrow the query`, act: () => {} });
+    } else {
+      items.push({ label: "Parquet file", note: `download the ${n.toLocaleString()} works, complete`, act: () => {
+        const u = OAQ.buildUrl(f);
+        const a = el("a", { href: u + (u.includes("?") ? "&" : "?") + "format=parquet", download: "" });
+        document.body.append(a);
+        a.click();
+        a.remove();
+      } });
+    }
+  }
   popMenu($("share"), items);
 });
 

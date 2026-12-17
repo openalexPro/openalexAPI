@@ -4,6 +4,8 @@
 
 * Sets of works (OQL `... in the set (get works where ...)`, OQO `{"operator": "in", "value": <OQO>}`): works citing a work of another query (`referenced_works`), cited by one (`cited_by`), or sharing a value with its works (any `group_by` column; with `walks`, e.g. the works by the authors of a set). Negated and nested sets work too. Resolved as OpenAlex does (`query_translation/walk_exec.py`); a walk with `where` is refused.
 
+* Downloads: `format=parquet` on any works query returns its works as one Parquet file, complete (all columns, nested ones as they are, no flattening), in the query's order. At most `serve_corpus(download_limit = 100000)` works; a larger query is refused (HTTP 400) rather than cut short (`Inf`: no limit, `0`: downloads off). `/corpus` reports the limit; the web page's Share menu offers the download.
+
 * The web page's **Share** menu (replacing "Copy API URL") copies the query as a link to the page (it fills the form and runs the query; the address bar follows each query, so reloads and bookmarks keep it), as OQL, as an API URL, or as an OQO.
 
 * OQL `about` (`get works about coral reefs`) runs: `title_abstract_keywords.search` searches title, abstract and the names in the works' `keywords` (stemmed and `.exact`, with phrases, wildcards and proximity). Cached databases are rebuilt once.
