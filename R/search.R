@@ -70,6 +70,7 @@
   }
   list(
     need = "authorships",
+    kind = "search",
     sort = NULL,
     missing = NULL,
     search = TRUE,
@@ -305,6 +306,7 @@
   }
   list(
     need = "id",
+    kind = "search",
     sort = NULL,
     missing = NULL,
     search = TRUE,

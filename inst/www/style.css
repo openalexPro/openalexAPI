@@ -7,6 +7,8 @@
   --accent: #2357c6;
   --accent-text: #ffffff;
   --bar: #c9d8f5;
+  --pill: #f3dfd0;
+  --pill-text: #6e3b17;
   --error-bg: #fdecec;
   --error: #9b1c1c;
   color-scheme: light;
@@ -21,6 +23,8 @@
     --accent: #7aa2f7;
     --accent-text: #0e1116;
     --bar: #2c4170;
+    --pill: #4a3426;
+    --pill-text: #f1c9a8;
     --error-bg: #3a1d1f;
     --error: #ffb4b4;
     color-scheme: dark;
@@ -50,7 +54,7 @@ form, #status, #results, #groups {
   margin: 14px 0;
 }
 label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 10px; }
-input[type=text], input[type=search], textarea, select {
+input[type=text], input[type=search], input[type=number], input[type=date], textarea, select {
   display: block;
   width: 100%;
   margin-top: 4px;
@@ -95,6 +99,28 @@ button.primary { background: var(--accent); color: var(--accent-text); border-co
 details { margin-bottom: 8px; }
 summary { cursor: pointer; color: var(--accent); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.editor { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9rem; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; background: var(--surface); }
+.editor .line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 34px; padding: 1px 0; }
+.editor .pill, .editor .join { white-space: nowrap; }
+.editor .line.sub { padding-left: 28px; }
+.editor .num { color: var(--muted); min-width: 2.2em; text-align: right; font-size: 0.8rem; }
+.editor .join { color: var(--pill-text); }
+.editor .pill { background: var(--pill); color: var(--pill-text); border: 0; border-radius: 4px 0 0 4px; padding: 4px 18px 4px 9px; font: inherit; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%); }
+.editor .val { display: inline-block; width: auto; margin: 0; padding: 4px 8px; font: inherit; background: var(--bar); color: var(--text); border: 1px solid transparent; border-radius: 4px; }
+.editor .val:focus { border-color: var(--accent); outline: none; }
+.editor select.val { padding-right: 24px; }
+.editor .more { background: none; border: 0; padding: 4px 2px; font: inherit; color: var(--muted); cursor: text; }
+.editor .more:hover { color: var(--text); }
+.editor .x { background: none; border: 0; color: var(--muted); padding: 2px 6px; visibility: hidden; }
+.editor .line:hover .x, .editor .x:focus { visibility: visible; }
+.hint { margin: 6px 0 0; font-size: 0.82rem; }
+.pmenu { position: absolute; z-index: 10; min-width: 240px; max-height: 320px; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.18); padding: 6px; }
+.pmenu input { margin: 0 0 4px; }
+.pmenu .items { overflow-y: auto; }
+.pmenu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 5px 8px; border-radius: 4px; font: inherit; font-size: 0.88rem; color: var(--text); }
+.pmenu button:hover, .pmenu button:focus { background: var(--bar); outline: none; }
+.pmenu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+#bpreview { margin: 6px 0 0; overflow-wrap: anywhere; }
 .chips button { padding: 2px 8px; font-size: 0.82rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 
 #oqlecho { margin: 6px 0 0; overflow-wrap: anywhere; }

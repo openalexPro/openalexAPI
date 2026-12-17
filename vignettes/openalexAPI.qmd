@@ -537,10 +537,20 @@ The differences from OpenAlex:
 
 # The web page
 
-<http://127.0.0.1:8000/> opens a page with two modes:
+<http://127.0.0.1:8000/> opens a page with three modes:
 
 - **Search & filters:** a search box (with an "exact" switch), a filter string
   in OpenAlex syntax, and a clickable list of the supported filters.
+- **Builder:** a query editor of numbered lines, as in OpenAlex's
+  Advanced search. Each line is a field pill and a value; `&…` adds a line
+  (a field from a searchable menu, or "Either / or …" for alternatives
+  joined by `or`); clicking a field pill changes its operator (`=`, `≥`,
+  `before`, `has`, …), negates it or removes it; Enter runs the query. The
+  fields are the corpus's filters, its extra columns included. Switching
+  between the three modes carries the query over (translated by OpenAlex)
+  where the other mode can express it. The builder writes an OQO, which runs offline; the OQL it stands
+  for is shown as you edit (from OpenAlex's free translation; queries on the
+  corpus's own columns have none).
 - **OQL:** a box for an OQL query.
 
 Records show title, authors, year, type, citations and relevance, with

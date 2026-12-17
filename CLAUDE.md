@@ -176,7 +176,10 @@ delete `README.html`.
 - openalexPro round trips (`pro_fetch(pro_query(..., endpoint = local))`, `via = "url"` and
   `"oqo"`, multi-page, grouped, search) are the compatibility contract: keep them passing.
 - `test-page.R` runs `inst/www/query.js` with V8; keep page logic that can be pure in
-  `query.js`.
+  `query.js` (URLs, `builderOqo()` / `builderLeaf()` of the query builder, `narrowFilter()`).
+  The builder's operators per field come from each registry entry's `kind` (set by the
+  `.reg_*` helpers and search entries; `/corpus` `kinds`). The server reads the page files
+  once at startup: restart it to see page edits.
 
 ## Branching
 

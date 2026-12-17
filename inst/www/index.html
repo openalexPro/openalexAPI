@@ -16,6 +16,7 @@
     <form id="query" autocomplete="off">
       <div class="modes" role="group" aria-label="Query syntax">
         <button type="button" data-mode="classic" aria-pressed="true">Search &amp; filters</button>
+        <button type="button" data-mode="builder" aria-pressed="false">Builder</button>
         <button type="button" data-mode="oql" aria-pressed="false">OQL</button>
       </div>
 
@@ -33,6 +34,12 @@
           <p class="muted">Click one to add it. Values as in OpenAlex: <code>a|b</code> for OR, <code>!a</code> for NOT, <code>&gt;</code> / <code>&lt;</code> / <code>2000-2010</code> for ranges.</p>
           <div id="filters" class="chips"></div>
         </details>
+      </div>
+
+      <div id="builder" class="panel" hidden>
+        <div id="bgroups" class="editor" aria-label="Query lines"></div>
+        <p class="muted hint">Lines are combined with AND (&amp;); an "either" line holds alternatives (or). Click a field to change its operator or negate it; Enter runs the query.</p>
+        <p id="bpreview" class="muted">OQL: <code></code></p>
       </div>
 
       <div id="oql" class="panel" hidden>

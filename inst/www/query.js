@@ -13,16 +13,20 @@ var OAQ = (function () {
   }
 
   // The API URL (path + query) for a form:
-  //   {mode: "classic"|"oql", oql, filter, search, exact, groupBy, sort, perPage}
+  //   {mode: "classic"|"oql"|"builder", oql, filter, search, exact, groupBy,
+  //    sort, perPage, groups (builder rows, see builderOqo)}
   // `page` adds the page's view parameters (per_page, page, select); without
   // it the URL holds only the query, for openalexPro::pro_fetch().
   // `columns` (the corpus's served columns, from /corpus): only these are
   // selected, so a corpus without e.g. cited_by_count still answers.
   function buildUrl(form, page, columns) {
     var p = {};
-    var grouped = form.mode === "classic" && !!form.groupBy;
+    var grouped = (form.mode === "classic" || form.mode === "builder") && !!form.groupBy;
     var path;
-    if (form.mode === "oql") {
+    if (form.mode === "builder") {
+      path = "/";
+      p.oqo = JSON.stringify(builderOqo(form.groups, form.groupBy));
+    } else if (form.mode === "oql") {
       var oql = (form.oql || "").trim();
       if (!oql) throw new Error("Enter an OQL query.");
       path = "/";
@@ -91,6 +95,109 @@ var OAQ = (function () {
     return parts.join(",");
   }
 
-  return { buildUrl: buildUrl, groupFilterValue: groupFilterValue, isGrouped: isGrouped,
+  // Operators the builder offers per filter kind (/corpus `kinds`)
+  var OPS = {
+    number: [["is", "="], [">", ">"], [">=", "≥"], ["<", "<"], ["<=", "≤"]],
+    date: [["is", "="], [">", "after"], [">=", "from"], ["<", "before"], ["<=", "until"]],
+    boolean: [["is", "is"]],
+    search: [["has", "has"]],
+    id: [["is", "is"]],
+    text: [["is", "is"]],
+  };
+  function kindOps(kind) { return OPS[kind] || OPS.text; }
+
+  // One builder condition as an OQO leaf, or null when it is incomplete.
+  // row: {field, kind, op, value, not}
+  function builderLeaf(row) {
+    if (!row || !row.field) return null;
+    var v = row.value == null ? "" : String(row.value).trim();
+    if (v === "") return null;
+    var leaf = { column_id: row.field };
+    if (row.kind === "boolean") leaf.value = v === "true";
+    else if (row.kind === "number" && /^-?\d+(\.\d+)?$/.test(v)) leaf.value = Number(v);
+    else leaf.value = v;
+    var op = row.op || kindOps(row.kind)[0][0];
+    if (row.kind === "search") op = "has";
+    if (op !== "is") leaf.operator = op; // an equality leaf has no operator, as OpenAlex writes it
+    if (row.not) leaf.is_negated = true;
+    return leaf;
+  }
+
+  // The OQO of the builder: groups ANDed together, each group's conditions
+  // joined with its own `join` ("and" / "or"); `groupBy`: "a,b" or "".
+  // groups: [{join, rows: [row, ...]}]
+  function builderOqo(groups, groupBy) {
+    var rows = [];
+    (groups || []).forEach(function (g) {
+      var leaves = (g.rows || []).map(builderLeaf).filter(function (x) { return x; });
+      if (leaves.length === 1) rows.push(leaves[0]);
+      else if (leaves.length > 1) rows.push({ join: g.join === "or" ? "or" : "and", filters: leaves });
+    });
+    var oqo = { get_rows: "works" };
+    if (rows.length) oqo.filter_rows = rows;
+    var gb = (groupBy || "").split(",").filter(Boolean);
+    if (gb.length) oqo.group_by = gb.map(function (c) { return { column_id: c }; });
+    return oqo;
+  }
+
+  // Builder lines from an OQO (OpenAlex's translation of the query in another
+  // mode), or null when the builder cannot show it: deeper nesting, a negated
+  // group, a set of works or a `null` value.
+  function oqoToBuilder(oqo, kinds) {
+    kinds = kinds || {};
+    function row(x) {
+      if (!x || x.filters || x.value == null || typeof x.value === "object") return null;
+      var kind = kinds[x.column_id] || "text";
+      return { field: x.column_id, kind: kind, op: x.operator || (kind === "search" ? "has" : "is"),
+               value: String(x.value), not: !!x.is_negated };
+    }
+    var plain = [];
+    var groups = [];
+    var rows = (oqo && oqo.filter_rows) || [];
+    for (var i = 0; i < rows.length; i++) {
+      var x = rows[i];
+      if (x.filters) {
+        if (x.is_negated) return null;
+        var g = { join: x.join === "or" ? "or" : "and", rows: [] };
+        for (var j = 0; j < x.filters.length; j++) {
+          var r = row(x.filters[j]);
+          if (!r) return null;
+          g.rows.push(r);
+        }
+        groups.push(g);
+      } else {
+        var r1 = row(x);
+        if (!r1) return null;
+        plain.push(r1);
+      }
+    }
+    // the builder's lines: one per plain condition, AND groups split into lines
+    var lines = plain.map(function (r) { return { join: "and", rows: [r] }; });
+    groups.forEach(function (g) {
+      if (g.join === "or") lines.push(g);
+      else g.rows.forEach(function (r) { lines.push({ join: "and", rows: [r] }); });
+    });
+    return lines;
+  }
+
+  // The form fields of a classic URL (OpenAlex's `oxurl`, not encoded)
+  function parseClassic(oxurl) {
+    var out = { filter: "", search: "", exact: false, groupBy: "", sort: "" };
+    var q = String(oxurl || "").split("?").slice(1).join("?");
+    q.split("&").forEach(function (part) {
+      if (!part) return;
+      var i = part.indexOf("=");
+      var k = i < 0 ? part : part.slice(0, i);
+      var v = i < 0 ? "" : part.slice(i + 1);
+      try { v = decodeURIComponent(v.replace(/\+/g, " ")); } catch (e) { /* keep as written */ }
+      if (k === "filter") out.filter = v;
+      else if (k === "search" || k === "search.exact") { out.search = v; out.exact = k === "search.exact"; }
+      else if (k === "group_by") out.groupBy = v;
+      else if (k === "sort") out.sort = v;
+    });
+    return out;
+  }
+
+  return { buildUrl: buildUrl, kindOps: kindOps, oqoToBuilder: oqoToBuilder, parseClassic: parseClassic, builderLeaf: builderLeaf, builderOqo: builderOqo, groupFilterValue: groupFilterValue, isGrouped: isGrouped,
            parseBody: parseBody, groupByValue: groupByValue, narrowFilter: narrowFilter };
 })();

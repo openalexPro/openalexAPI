@@ -299,6 +299,8 @@ serve_corpus <- function(
               "DESCRIBE works"
             ))),
             filters = sort(names(reg)[ok]),
+            # what each filter takes, for the page's query builder
+            kinds = lapply(reg[ok], function(e) e$kind %||% "text"),
             filters_unavailable = sort(names(reg)[!ok]),
             group_by = intersect(
               names(.api_groups_works(ctx$con)),

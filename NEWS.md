@@ -8,6 +8,8 @@
 
 * Extra columns (`<prefix>_<name>` with a registered prefix, STANDARD.md S5, e.g. `policy_doc_type`, `overton_citation_count`) are filters under their own names, by type: text (ignoring case) and lists of text, also as `<column>.search` / `.search.exact`; numbers (ranges, sort); true/false; dates (comparisons, sort). Text, lists, numbers and true/false can be grouped by. Classic URLs reach them: OpenAlex's translator still returns the OQO, marking only these columns unknown (HTTP 400), and that OQO is used. OQL cannot name them.
 
+* The web page has a query builder (mode **Builder**), a line editor with field and value pills as in OpenAlex's Advanced search: lines combined with AND, "either" lines with alternatives joined by OR, operators and negation from the field pill; it writes an OQO (runs offline, extra columns included) and shows the OQL it stands for as you edit. Switching modes carries the query over (OQL, builder lines, or classic filters), translated by OpenAlex's free `/query`. `/corpus` lists what each filter takes under `kinds` (text, number, date, boolean, id, search).
+
 * The web page: up to three Group by menus, with each group's groups of the next dimension shown under it (also for OQL `group by a, b`); clicking a nested group filters on it and the groups above it. **Edit as OQL** puts the translated OQL into the OQL box. The Sort menu offers the corpus's other sortable columns (`/corpus` lists them under `sort`), and the search box says when full texts are searched.
 
 * A `group_by` entry with keys this server does not handle (`bins`, `values`, `where`, `conditions` of OQL pipelines) is refused with HTTP 400 instead of being grouped without them.

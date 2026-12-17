@@ -3,7 +3,8 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const state = { mode: "classic", page: 1, lastForm: null, groupCols: [], seq: 0, columns: null, sortable: [] };
+const state = { mode: "classic", page: 1, lastForm: null, groupCols: [], seq: 0, columns: null, sortable: [],
+                kinds: {}, groups: [], builderOql: "", switchSeq: 0 };
 const GROUP_IDS = ["groupby", "groupby2", "groupby3"];
 const SORTS = [
   ["", "Default (relevance with a search, else most cited)"],
@@ -48,7 +49,9 @@ function setMode(mode) {
   document.querySelectorAll(".modes button").forEach((b) =>
     b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
   $("classic").hidden = mode !== "classic";
+  $("builder").hidden = mode !== "builder";
   $("oql").hidden = mode !== "oql";
+  if (mode === "builder") renderBuilder();
   // OQL says itself what to count by ("count of works by type")
   syncGroupMenus();
 }
@@ -65,7 +68,7 @@ function syncGroupMenus() {
 }
 
 function groupCols() {
-  return state.mode === "classic" ? OAQ.groupByValue(GROUP_IDS.map((id) => $(id).value)).split(",").filter(Boolean) : [];
+  return state.mode !== "oql" ? OAQ.groupByValue(GROUP_IDS.map((id) => $(id).value)).split(",").filter(Boolean) : [];
 }
 
 // The form's values (see OAQ.buildUrl in query.js)
@@ -74,6 +77,7 @@ function form() {
     mode: state.mode, oql: $("oqltext").value, filter: $("filter").value,
     search: $("search").value, exact: $("exact").checked,
     groupBy: groupCols().join(","),
+    groups: state.mode === "builder" ? structuredClone(state.groups) : undefined,
     sort: $("sort").value, perPage: Number($("perpage").value),
   };
 }
@@ -85,6 +89,7 @@ async function run(resetPage = true) {
   let url;
   try { url = OAQ.buildUrl(f, state.page, state.columns); } catch (e) { return showError(e.message); }
   const seq = ++state.seq; // only the latest request may render
+  if (f.mode === "builder") { clearTimeout(previewTimer); preview(); }
   $("run").disabled = true;
   try {
     const resp = await fetch(url, { headers: { Accept: "application/json" } });
@@ -117,7 +122,8 @@ function render(data) {
   $("status").hidden = false;
   $("count").textContent = (m.count ?? 0).toLocaleString() + " works";
   $("time").textContent = m.db_response_time_ms != null ? `(${m.db_response_time_ms} ms)` : "";
-  const oql = m.x_query?.oql;
+  // an OQO from the builder comes back without OQL: show the builder's preview
+  const oql = m.x_query?.oql || (state.mode === "builder" ? state.builderOql : "");
   $("oqlecho").hidden = !oql;
   if (oql) $("oqlecho").querySelector("code").textContent = oql;
 
@@ -175,10 +181,266 @@ function groupItems(groups, path) {
 
 function narrow(keys) {
   if (keys.includes("unknown")) return;
-  $("filter").value = OAQ.narrowFilter($("filter").value, state.groupCols, keys);
+  if (state.mode === "builder") {
+    // one group per level, so they combine with AND
+    keys.forEach((k, i) => state.groups.push({ join: "and", rows: [
+      newRow(state.groupCols[i], "is", OAQ.groupFilterValue(k))] }));
+    renderBuilder();
+  } else {
+    $("filter").value = OAQ.narrowFilter($("filter").value, state.groupCols, keys);
+  }
   GROUP_IDS.forEach((id) => { $(id).value = ""; });
   syncGroupMenus();
   run();
+}
+
+// --- switching modes: the query goes along -----------------------------------
+
+// The current query as a body for OpenAlex's /query, or null when it is empty
+function queryBody() {
+  const f = form();
+  if (f.mode === "oql") return f.oql.trim() ? { oql: f.oql.trim() } : null;
+  if (f.mode === "builder") {
+    const oqo = OAQ.builderOqo(f.groups, f.groupBy);
+    return oqo.filter_rows || oqo.group_by ? { oqo } : null;
+  }
+  const url = OAQ.buildUrl(f);
+  return url === "/works" ? null : { oxurl: url };
+}
+
+// Switch to another mode and carry the query over, translated by OpenAlex
+// (POST /query, free): OQL text, builder groups or classic fields
+async function switchMode(mode) {
+  if (mode === state.mode) return;
+  const body = queryBody();
+  setMode(mode);
+  $("error").hidden = true;
+  if (!body) return;
+  const seq = ++state.switchSeq;
+  let data;
+  try {
+    const resp = await fetch("/query", { method: "POST", headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify(body) });
+    data = OAQ.parseBody(await resp.text(), resp.status);
+  } catch (e) {
+    return showError("The query could not be carried over: translation unavailable.");
+  }
+  if (seq !== state.switchSeq || state.mode !== mode) return;
+  if (!data.oqo) return showError("The query was not carried over: " + errorText(data, 400));
+  const gb = (data.oqo?.group_by || []).map((g) => g.column_id);
+  if (mode === "oql") {
+    const oql = data.oql_oneline || data.oql;
+    if (oql) $("oqltext").value = oql;
+    else showError("This query has no OQL form (" + errorText(data, 400) + ").");
+  } else if (mode === "builder") {
+    const groups = data.oqo ? OAQ.oqoToBuilder(data.oqo, state.kinds) : null;
+    if (groups) {
+      state.groups = groups;
+      setGroupMenus(gb);
+      renderBuilder();
+    } else {
+      showError("The builder cannot show this query (nested groups, sets of works or missing values); it is unchanged.");
+    }
+  } else if (data.oxurl) {
+    const c = OAQ.parseClassic(data.oxurl);
+    $("filter").value = c.filter;
+    $("search").value = c.search;
+    $("exact").checked = c.exact;
+    setGroupMenus(c.groupBy ? c.groupBy.split(",") : []);
+    if ([...$("sort").options].some((o) => o.value === c.sort)) $("sort").value = c.sort;
+  } else {
+    showError("This query has no classic URL form (e.g. OR across different fields); the filters are unchanged.");
+  }
+}
+
+function setGroupMenus(cols) {
+  GROUP_IDS.forEach((id, i) => {
+    const c = cols[i] || "";
+    $(id).value = [...$(id).options].some((o) => o.value === c) ? c : "";
+  });
+  syncGroupMenus();
+}
+
+// --- query builder ---------------------------------------------------------
+
+function newRow(field = "", op = "", value = "") {
+  return { field, kind: state.kinds[field] || "text", op, value, not: false };
+}
+
+// The builder is a list of lines, ANDed: a line is a group of one condition,
+// or an "either" group of conditions joined by OR (state.groups)
+function addGroup() { renderBuilder(); }
+
+function opLabel(r) {
+  const op = OAQ.kindOps(r.kind).find(([v]) => v === r.op) || OAQ.kindOps(r.kind)[0];
+  return r.field + (r.not ? " not " : " ") + op[1];
+}
+
+// A small menu under `anchor`: items [{label, act}], with a filter box when
+// `search`; closes on a pick, Escape or a click elsewhere
+function popMenu(anchor, items, search) {
+  document.querySelector(".pmenu")?.remove();
+  const box = el("div", { class: "pmenu", role: "menu" });
+  const list = el("div", { class: "items" });
+  const draw = (q = "") => {
+    q = q.toLowerCase();
+    // exact first, then names (or name parts) starting with it, then the rest
+    const rank = (l) => (l === q ? 0 : l.startsWith(q) ? 1 : l.split(/[._ ]/).some((p) => p.startsWith(q)) ? 2 : 3);
+    const hits = q
+      ? items.filter((it) => !it.sep && it.label.toLowerCase().includes(q))
+          .sort((a, b) => rank(a.label.toLowerCase()) - rank(b.label.toLowerCase()))
+      : items;
+    list.replaceChildren(...hits.map((it) => {
+      if (it.sep) return el("hr");
+      const b = el("button", { type: "button", role: "menuitem", text: it.label });
+      b.addEventListener("click", () => { box.remove(); it.act(); });
+      return b;
+    }));
+  };
+  let input = null;
+  if (search) {
+    input = el("input", { type: "search", placeholder: "field…", "aria-label": "Find a field" });
+    input.addEventListener("input", () => draw(input.value));
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); list.querySelector("button")?.click(); }
+    });
+    box.append(input);
+  }
+  box.append(list);
+  draw();
+  const r = anchor.getBoundingClientRect();
+  box.style.left = r.left + window.scrollX + "px";
+  box.style.top = r.bottom + window.scrollY + 4 + "px";
+  document.body.append(box);
+  (input || list.querySelector("button"))?.focus();
+  setTimeout(() => {
+    const close = (e) => {
+      if (e.type === "keydown" ? e.key === "Escape" : !box.contains(e.target)) {
+        box.remove();
+        document.removeEventListener("mousedown", close);
+        document.removeEventListener("keydown", close);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+  });
+}
+
+// Field menu: a new condition (into `rows`, or a new line), or an either line
+function pickField(anchor, onPick, withEither) {
+  const items = Object.keys(state.kinds).sort().map((f) => ({ label: f, act: () => onPick(f) }));
+  if (withEither) items.push({ sep: true }, { label: "Either / or …", act: () => onPick(null) });
+  popMenu(anchor, items, true);
+}
+
+function renderBuilder() {
+  const lines = [];
+  state.groups.forEach((g, gi) => {
+    const n = gi + 1;
+    const amp = gi ? "& " : "";
+    if (g.join === "or" || g.rows.length > 1) {
+      g.join = "or";
+      const drop = el("button", { type: "button", class: "x", title: "Remove this line", text: "×" });
+      drop.addEventListener("click", () => { state.groups.splice(gi, 1); renderBuilder(); });
+      lines.push(el("div", { class: "line" }, el("span", { class: "num", text: n }),
+        el("span", { class: "join", text: amp + "either" }), drop));
+      g.rows.forEach((r, ri) => lines.push(pillLine(n + "." + (ri + 1), ri ? "or " : "", r, () => {
+        g.rows.splice(ri, 1);
+        if (!g.rows.length) state.groups.splice(gi, 1);
+        renderBuilder();
+      }, true)));
+      const more = el("button", { type: "button", class: "more", text: "or…" });
+      more.addEventListener("click", () => pickField(more, (f) => {
+        g.rows.push(newRow(f));
+        renderBuilder(true);
+      }));
+      lines.push(el("div", { class: "line sub" }, el("span", { class: "num", text: n + "." + (g.rows.length + 1) }), more));
+    } else {
+      lines.push(pillLine(n, amp, g.rows[0], () => { state.groups.splice(gi, 1); renderBuilder(); }));
+    }
+  });
+  const more = el("button", { type: "button", class: "more", text: state.groups.length ? "&…" : "where…" });
+  more.addEventListener("click", () => pickField(more, (f) => {
+    state.groups.push(f ? { join: "and", rows: [newRow(f)] } : { join: "or", rows: [] });
+    renderBuilder(true);
+    if (!f) [...document.querySelectorAll("#bgroups .line.sub .more")].pop()?.click(); // its first alternative
+  }, true));
+  lines.push(el("div", { class: "line" }, el("span", { class: "num", text: state.groups.length + 1 }), more));
+  $("bgroups").replaceChildren(...lines);
+  if (arguments[0] === true) {
+    // focus the value of the condition just added
+    const vals = [...$("bgroups").querySelectorAll(".val")];
+    vals.find((v) => !v.value)?.focus();
+  }
+  changed();
+}
+
+// One condition: [field op] [value] ×; Enter in the value runs the query
+function pillLine(num, prefix, r, onDrop, sub) {
+  const pill = el("button", { type: "button", class: "pill", text: opLabel(r), title: "Operator, negation, field" });
+  pill.addEventListener("click", () => popMenu(pill, [
+    ...OAQ.kindOps(r.kind).map(([v, t]) => ({ label: r.field + " " + t, act: () => { r.op = v; renderBuilder(); } })),
+    { sep: true },
+    { label: r.not ? "Remove not" : "Negate (not)", act: () => { r.not = !r.not; renderBuilder(); } },
+    { label: "Change field…", act: () => pickField(pill, (f) => {
+      Object.assign(r, newRow(f, "", r.kind === (state.kinds[f] || "text") ? r.value : ""));
+      renderBuilder(true);
+    }) },
+    { label: "Remove", act: onDrop },
+  ]));
+  let value;
+  if (r.kind === "boolean") {
+    value = el("select", { class: "val", "aria-label": "Value" },
+      el("option", { value: "true", text: "true" }), el("option", { value: "false", text: "false" }));
+    value.value = r.value === "false" ? "false" : "true";
+    r.value = value.value;
+  } else {
+    const type = r.kind === "number" ? "number" : r.kind === "date" ? "date" : "text";
+    value = el("input", { type, class: "val", "aria-label": "Value",
+      placeholder: { number: "number", date: "", search: "words, \"a phrase\"", id: "ID or DOI" }[r.kind] ?? "value" });
+    if (type === "number") value.setAttribute("step", "any");
+    value.value = r.value;
+    value.size = Math.max(8, String(r.value).length + 1);
+  }
+  const sync = () => { r.value = value.value; if (value.size) value.size = Math.max(8, value.value.length + 1); changed(); };
+  value.addEventListener("input", sync);
+  value.addEventListener("change", sync);
+  value.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); sync(); $("run").click(); }
+  });
+  const drop = el("button", { type: "button", class: "x", title: "Remove this condition", text: "×" });
+  drop.addEventListener("click", onDrop);
+  return el("div", { class: "line" + (sub ? " sub" : "") }, el("span", { class: "num", text: num }),
+    prefix ? el("span", { class: "join", text: prefix.trim() }) : null, pill, value, drop);
+}
+
+// The OQL of the builder's query, from OpenAlex's free translation (POST
+// /query is forwarded); the corpus's own columns have no OQL
+let previewTimer = null;
+function changed() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(preview, 400);
+}
+
+async function preview() {
+  const code = $("bpreview").querySelector("code");
+  const oqo = OAQ.builderOqo(state.groups, groupCols().join(","));
+  try {
+    const resp = await fetch("/query", { method: "POST", headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify({ oqo }) });
+    const data = OAQ.parseBody(await resp.text(), resp.status);
+    state.builderOql = data.oql_oneline || data.oql || "";
+    code.textContent = state.builderOql ||
+      "(none: " + (errorText(data, resp.status) || "not translatable") + ")";
+  } catch (e) {
+    state.builderOql = "";
+    code.textContent = "(translation unavailable)";
+  }
+  // results shown for the builder's query carry its OQL too
+  if (state.mode === "builder" && !$("status").hidden) {
+    $("oqlecho").hidden = !state.builderOql;
+    $("oqlecho").querySelector("code").textContent = state.builderOql;
+  }
 }
 
 // Previous / next by page; records know the total, groups only whether a page is full
@@ -201,6 +463,7 @@ async function loadCorpus() {
     $("corpus").textContent = `${c.works.toLocaleString()} works · ${c.corpus}`;
     state.columns = c.columns || null;
     state.sortable = c.sort || [];
+    state.kinds = c.kinds || {};
     if ((c.fulltext || []).length) $("searchlabel").textContent = "Search (title, abstract and full text)";
     $("filters").replaceChildren(...c.filters.map((f) => {
       const b = el("button", { type: "button", text: f });
@@ -220,9 +483,9 @@ async function loadCorpus() {
   }
 }
 
-document.querySelectorAll(".modes button").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+document.querySelectorAll(".modes button").forEach((b) => b.addEventListener("click", () => switchMode(b.dataset.mode)));
 $("query").addEventListener("submit", (e) => { e.preventDefault(); run(); });
-for (const id of GROUP_IDS) $(id).addEventListener("change", syncGroupMenus);
+for (const id of GROUP_IDS) $(id).addEventListener("change", () => { syncGroupMenus(); changed(); });
 $("prev").addEventListener("click", () => step(-1));
 $("next").addEventListener("click", () => step(1));
 $("gprev").addEventListener("click", () => step(-1));
