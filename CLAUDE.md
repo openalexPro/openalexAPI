@@ -82,6 +82,9 @@ OQO --> oqo_to_sql() (registry) --> .api_execute() / .api_execute_groups() --> J
 - **Search**: two FTS tables (`oaapi_docs_stem` Porter + English stop words, `oaapi_docs_exact`
   none), conjunctive BM25 (OpenAlex ANDs words, checked live), phrases and wildcards as regex
   on `oaapi_title`/`oaapi_abstract`; `relevance_score` = sum over non-negated search leaves.
+  Full texts: text columns `<prefix>_fulltext` (`.api_fulltext_columns()`, e.g.
+  `policy_fulltext`) are joined into `oaapi_fulltext`, a third FTS field searched by
+  `fulltext.search` only (as OpenAlex); `has_fulltext` = `oaapi_fulltext IS NOT NULL`.
 - **Search terms are computed once per request** (`oqo_to_sql()$prelude`, run by
   `.api_run_prelude()`): each BM25 query into a temp table `oaapi_s<n>(i, s)`, the leaf is
   `oaapi_id IN (SELECT i FROM oaapi_s<n>)`, the score one lookup in `oaapi_score`. Never put
@@ -184,8 +187,8 @@ delete `README.html`.
   pipeline `group_by` keys `where`/`values`/`bins`/`conditions`, which are refused, not
   ignored). Run it after adding registry columns.
 - `tools/live_parity.R` compares counts and groups with OpenAlex on a downloaded corpus; filter
-  and group checks must be equal, full-text searches differ (OpenAlex also searches full
-  texts).
+  and group checks must be equal, full-text searches differ (OpenAlex also searches its full
+  texts, which a downloaded corpus lacks).
 - Affiliation and author-name searches (`.api_list_search_entry()`) are regex over the lists,
   not FTS: words may come from different strings, a phrase must be within one (OpenAlex's rule
   for these fields). Proximity is `.api_prox_re()`: up to N words between terms.

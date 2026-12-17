@@ -294,6 +294,10 @@ serve_corpus <- function(
               "SELECT count(*) AS n FROM links"
             )$n,
             partitions = .api_partitions(ctx$con),
+            fulltext = I(.api_fulltext_columns(DBI::dbGetQuery(
+              ctx$con,
+              "DESCRIBE works"
+            ))),
             filters = sort(names(reg)[ok]),
             filters_unavailable = sort(names(reg)[!ok]),
             group_by = intersect(names(.api_groups_works()), names(reg)[ok])

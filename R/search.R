@@ -3,7 +3,8 @@
 # A leaf value holds words, quoted phrases and (exact only) wildcards; AND/OR/NOT
 # are already lifted into the OQO tree by OpenAlex's translator. All words must
 # match (OpenAlex's default AND), scored with BM25 over the corpus's title and
-# abstract (there is no full text locally: `fulltext.search` searches those).
+# abstract; `fulltext.search` also searches the full texts, the corpus's
+# `<prefix>_fulltext` columns (e.g. `policy_fulltext`), where there are any.
 # A phrase must also appear in this word order; a wildcard is matched as a
 # regular expression on the text. Proximity -- `"a"~N~"b"` (OQL v2, any order)
 # and `"a b"~N` (in order) -- allows up to N words between the terms
@@ -13,7 +14,7 @@
 #' @keywords internal
 #' @noRd
 .api_search_fields <- c(
-  fulltext = "title,abstract",
+  fulltext = "title,abstract,fulltext",
   title_and_abstract = "title,abstract",
   display_name = "title",
   abstract = "abstract"
@@ -288,6 +289,7 @@
   fts <- if (exact) "fts_main_oaapi_docs_exact" else "fts_main_oaapi_docs_stem"
   text <- switch(
     fields,
+    "title,abstract,fulltext" = "concat_ws(' ', oaapi_title, oaapi_abstract, oaapi_fulltext)",
     "title,abstract" = "concat_ws(' ', oaapi_title, oaapi_abstract)",
     "title" = "coalesce(oaapi_title, '')",
     "abstract" = "coalesce(oaapi_abstract, '')"
