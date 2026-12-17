@@ -4,6 +4,8 @@
 
 * Sets of works (OQL `... in the set (get works where ...)`, OQO `{"operator": "in", "value": <OQO>}`): works citing a work of another query (`referenced_works`), cited by one (`cited_by`), or sharing a value with its works (any `group_by` column; with `walks`, e.g. the works by the authors of a set). Negated and nested sets work too. Resolved as OpenAlex does (`query_translation/walk_exec.py`); a walk with `where` is refused.
 
+* Full texts: text columns named `<prefix>_fulltext` (STANDARD.md S5, e.g. `policy_fulltext` from openalexImportPolicy) are searched by `search=` and `fulltext.search` (with phrases, wildcards and proximity), as OpenAlex searches its full texts; `title_and_abstract.search` does not. New filter and `group_by` column `has_fulltext`; `/corpus` lists the full-text columns under `fulltext`. Cached databases are rebuilt once (new layout).
+
 * A `group_by` entry with keys this server does not handle (`bins`, `values`, `where`, `conditions` of OQL pipelines) is refused with HTTP 400 instead of being grouped without them.
 
 * `prepare_corpus()` (and so `serve_corpus()`) reports a build (#24): why a cached database is not reused (no cache yet, corpus or database layout changed, `rebuild = TRUE`), each step with the time and the time elapsed (`[11:12:03 +2m 10s] full-text index (stemmed, for search)`), and at the end the number of works, the database size and the old database removed. A reused database is named. New argument `verbose = FALSE` builds silently. `serve_corpus()` starts its address line with "Ready.".

@@ -99,10 +99,10 @@ pro_fetch(q, project_folder = "subset")
 `prepare_corpus()` (run by `serve_corpus()`) reads the Parquet files
 into a cached DuckDB database. The cache holds one row per work, IDs and
 DOIs normalised so they match in any form, and full-text indexes over
-title and abstract. OpenAlex’s free `/query` endpoint translates classic
-URLs and OQL into an OQO, so the query languages are exactly OpenAlex’s.
-`oqo_to_sql()` compiles the OQO into SQL. An OQO sent directly runs
-without network access.
+title, abstract and, where the corpus has them, full texts. OpenAlex’s
+free `/query` endpoint translates classic URLs and OQL into an OQO, so
+the query languages are exactly OpenAlex’s. `oqo_to_sql()` compiles the
+OQO into SQL. An OQO sent directly runs without network access.
 
 ## What is supported
 
@@ -119,12 +119,15 @@ without network access.
 - **Sets of works** (OQL’s “in the set (…)”): works that cite a work of
   another query, works cited by it, or works by the authors (any
   groupable column) of its works.
-- **Full-text search** over title and abstract, with `search`,
-  `search.exact` and the `<field>.search` filters, plus searches in
-  affiliation strings and author names. All words must match, quoted
-  phrases must appear in order, proximity (`"a"~N~"b"`, `"a b"~N`)
-  works, and wildcards work with `.exact`. Results are ranked by
-  `relevance_score` (BM25).
+- **Full-text search** over title and abstract, and over the full texts
+  that a corpus carries in `<prefix>_fulltext` columns
+  (e.g. `policy_fulltext` from openalexImportPolicy) for `search` and
+  `fulltext.search`, as in OpenAlex; `has_fulltext` filters and groups
+  by them. With `search.exact` and the `<field>.search` filters, plus
+  searches in affiliation strings and author names. All words must
+  match, quoted phrases must appear in order, proximity (`"a"~N~"b"`,
+  `"a b"~N`) works, and wildcards work with `.exact`. Results are ranked
+  by `relevance_score` (BM25).
 - **`/links`** serves the corpus’s link table (`links/` next to the
   corpus), shaped like OpenAlex’s `/links`, with all link types and
   relations the source wrote (e.g. every related identifier of a Zenodo
@@ -137,10 +140,11 @@ without network access.
 ## Differences from OpenAlex
 
 - **Local data:** counts come from the corpus, not from all of OpenAlex.
-- **Search** covers title and abstract only, because there is no full
-  text. The stemmer folds more word forms than OpenAlex’s, so stemmed
-  counts can be higher. Proximity allows up to N words between the
-  terms, an approximation of OpenAlex’s.
+- **Search** covers title and abstract, and full text only where the
+  corpus has `<prefix>_fulltext` columns; OpenAlex’s own full texts are
+  not in a downloaded corpus. The stemmer folds more word forms than
+  OpenAlex’s, so stemmed counts can be higher. Proximity allows up to N
+  words between the terms, an approximation of OpenAlex’s.
 - **Links** are those of the corpus’s link table. A corpus from
   openalexPro has none (its citations are in `referenced_works`), so
   `/links` is empty there.

@@ -116,7 +116,9 @@ openalexAPI registers no settings or keyring entries in openalexEcosystemCore;
 ## Pitfalls
 
 - Counts come from the corpus, not all of OpenAlex. Search covers title and
-  abstract only; the stemmer folds more forms than OpenAlex's.
+  abstract, plus full text where the corpus has `<prefix>_fulltext` columns
+  (e.g. `policy_fulltext`; `has_fulltext` filters them); the stemmer folds
+  more forms than OpenAlex's. Full texts make the database (and RAM) larger.
 - Refused with HTTP 400 (named in the message): collections, semantic search,
   `group_by` with bins or conditions, walks with `where`, OQL comparisons.
 - `group_by` display names for countries, languages and licenses are codes.

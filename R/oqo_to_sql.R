@@ -376,6 +376,7 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
       "has_abstract",
       "has_references",
       "open_access.any_repository_has_fulltext",
+      "has_fulltext",
       "citation_normalized_percentile.is_in_top_1_percent",
       "citation_normalized_percentile.is_in_top_10_percent"
     )

@@ -194,7 +194,7 @@ prepare_corpus <- function(
 #' a version with another layout is rebuilt. Bump it when `.api_build()` changes.
 #' @keywords internal
 #' @noRd
-.api_build_version <- "10"
+.api_build_version <- "11"
 
 #' Columns added by openalexPro or a query, not OpenAlex fields: never served
 #' @keywords internal
@@ -221,6 +221,18 @@ prepare_corpus <- function(
     stop("The corpus has no `id` column.", call. = FALSE)
   }
   has <- function(x) x %in% cols
+  # full texts: text columns `<prefix>_fulltext` (STANDARD.md S5, e.g.
+  # `policy_fulltext`), searched by `fulltext.search` as in OpenAlex
+  ft <- .api_fulltext_columns(desc)
+  fulltext <- if (length(ft)) {
+    paste0(
+      "nullif(concat_ws(' ', ",
+      paste(DBI::dbQuoteIdentifier(con, ft), collapse = ", "),
+      "), '')"
+    )
+  } else {
+    "NULL::VARCHAR"
+  }
   # row order is irrelevant (every sort ends on id); lets DuckDB stream the
   # build instead of holding it in memory
   DBI::dbExecute(con, "SET preserve_insertion_order = false")
@@ -304,6 +316,8 @@ prepare_corpus <- function(
       " AS oaapi_refs, ",
       abstract_text,
       " AS oaapi_abstract, ",
+      fulltext,
+      " AS oaapi_fulltext, ",
       if (has("title")) {
         "title"
       } else if (has("display_name")) {
@@ -476,7 +490,20 @@ prepare_corpus <- function(
   lapply(split(d, d$key), function(x) as.list(stats::setNames(x$n, x$value)))
 }
 
-#' Full-text indexes over title and abstract, BM25
+#' Full-text columns of a corpus: text columns named `<prefix>_fulltext`
+#'
+#' `desc`: `DESCRIBE` output (`column_name`, `column_type`).
+#' @keywords internal
+#' @noRd
+.api_fulltext_columns <- function(desc) {
+  desc$column_name[
+    grepl("^[a-z0-9]+_fulltext$", desc$column_name) &
+      desc$column_name != "oaapi_fulltext" &
+      desc$column_type == "VARCHAR"
+  ]
+}
+
+#' Full-text indexes over title, abstract and full text, BM25
 #'
 #' Two copies: `oaapi_docs_stem` (Porter stemmer, English stop words) serves
 #' the `*.search` columns, `oaapi_docs_exact` (no stemming, no stop words)
@@ -498,7 +525,7 @@ prepare_corpus <- function(
         "CREATE TABLE ",
         tbl,
         " AS SELECT oaapi_id, oaapi_title AS title, ",
-        "oaapi_abstract AS abstract FROM works"
+        "oaapi_abstract AS abstract, oaapi_fulltext AS fulltext FROM works"
       )
     )
     DBI::dbExecute(
@@ -506,7 +533,7 @@ prepare_corpus <- function(
       paste0(
         "PRAGMA create_fts_index('",
         tbl,
-        "', 'oaapi_id', 'title', 'abstract', ",
+        "', 'oaapi_id', 'title', 'abstract', 'fulltext', ",
         if (kind == "stem") {
           "stemmer = 'porter', stopwords = 'english'"
         } else {

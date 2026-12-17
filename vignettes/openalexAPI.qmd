@@ -464,11 +464,15 @@ be grouped by, as in OpenAlex.
 
 # Full-text search
 
-There is no full text locally. The searches run over title and abstract:
+The searches run over title and abstract. OpenAlex's full texts are not in a
+downloaded corpus, but a corpus can carry its own: text columns named
+`<prefix>_fulltext` (e.g. `policy_fulltext` from openalexImportPolicy) are
+searched by `search=` and `fulltext.search`, as OpenAlex searches its full
+texts, and `has_fulltext` filters and groups the works that have one.
 
 | Parameter or filter | Searches |
 |---|---|
-| `search=`, `fulltext.search`, `default.search` | title and abstract |
+| `search=`, `fulltext.search`, `default.search` | title, abstract and full text (`<prefix>_fulltext`) |
 | `filter=title_and_abstract.search:` | title and abstract |
 | `filter=title.search:` (`display_name.search`) | title |
 | `filter=abstract.search:` | abstract |

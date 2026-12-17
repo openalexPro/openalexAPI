@@ -240,6 +240,8 @@
       "open_access"
     ),
     "open_access.oa_status" = .reg_str("open_access.oa_status", "open_access"),
+    # the corpus has a full text (`<prefix>_fulltext`) of the work
+    "has_fulltext" = .reg_bool("oaapi_fulltext IS NOT NULL", "id"),
     "open_access.any_repository_has_fulltext" = .reg_bool(
       "coalesce(open_access.any_repository_has_fulltext, false)",
       "open_access"
@@ -448,6 +450,7 @@
     "language" = one(pre("languages", "language"), "language"),
     "open_access.is_oa" = one("open_access.is_oa"),
     "open_access.oa_status" = one("open_access.oa_status"),
+    "has_fulltext" = one("oaapi_fulltext IS NOT NULL"),
     "open_access.any_repository_has_fulltext" = one(
       "open_access.any_repository_has_fulltext"
     ),

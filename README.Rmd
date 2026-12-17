@@ -107,8 +107,8 @@ OQO                -----------------------------^  (offline)
 
 `prepare_corpus()` (run by `serve_corpus()`) reads the Parquet files into a
 cached DuckDB database. The cache holds one row per work, IDs and DOIs
-normalised so they match in any form, and full-text indexes over title and
-abstract. OpenAlex's free `/query` endpoint translates classic URLs and OQL
+normalised so they match in any form, and full-text indexes over title,
+abstract and, where the corpus has them, full texts. OpenAlex's free `/query` endpoint translates classic URLs and OQL
 into an OQO, so the query languages are exactly OpenAlex's. `oqo_to_sql()`
 compiles the OQO into SQL. An OQO sent directly runs without network access.
 
@@ -127,7 +127,10 @@ compiles the OQO into SQL. An OQO sent directly runs without network access.
 - **Sets of works** (OQL's "in the set (…)"): works that cite a work of
   another query, works cited by it, or works by the authors (any groupable
   column) of its works.
-- **Full-text search** over title and abstract, with `search`, `search.exact`
+- **Full-text search** over title and abstract, and over the full texts that
+  a corpus carries in `<prefix>_fulltext` columns (e.g. `policy_fulltext`
+  from openalexImportPolicy) for `search` and `fulltext.search`, as in
+  OpenAlex; `has_fulltext` filters and groups by them. With `search.exact`
   and the `<field>.search` filters, plus searches in affiliation strings and
   author names. All words must match, quoted phrases must
   appear in order, proximity (`"a"~N~"b"`, `"a b"~N`) works, and wildcards
@@ -144,7 +147,9 @@ compiles the OQO into SQL. An OQO sent directly runs without network access.
 ## Differences from OpenAlex
 
 - **Local data:** counts come from the corpus, not from all of OpenAlex.
-- **Search** covers title and abstract only, because there is no full text.
+- **Search** covers title and abstract, and full text only where the corpus
+  has `<prefix>_fulltext` columns; OpenAlex's own full texts are not in a
+  downloaded corpus.
   The stemmer folds more word forms than OpenAlex's, so stemmed counts can be
   higher. Proximity allows up to N words between the terms, an approximation
   of OpenAlex's.
