@@ -146,6 +146,11 @@
   )
 }
 
+#' Results reachable with `page` (OpenAlex's limit)
+#' @keywords internal
+#' @noRd
+.api_max_paged <- 10000L
+
 #' Row offset from `page` or `cursor` (an opaque base64 offset; `*` starts)
 #' @keywords internal
 #' @noRd
@@ -155,7 +160,16 @@
     .api_abort("Use either `page` or `cursor`, not both.")
   }
   if (is.null(cursor)) {
-    return((.api_int(view$page, "page", 1L) - 1L) * per_page)
+    # as OpenAlex: pages reach the first 10,000 results, cursors go on (a
+    # deep page is a slow OFFSET, and a large page number overflowed)
+    page <- .api_int(view$page, "page", 1L)
+    if (as.numeric(page) * per_page > .api_max_paged) {
+      .api_abort(sprintf(
+        "Paging with `page` reaches the first %s results (page x per_page); use `cursor=*` to go further.",
+        format(.api_max_paged, big.mark = ",")
+      ))
+    }
+    return((page - 1L) * per_page)
   }
   if (identical(cursor, "*")) {
     return(0L)
@@ -165,7 +179,7 @@
     error = function(e) NA_integer_,
     warning = function(w) NA_integer_
   )
-  if (is.na(v) || v < 0L) {
+  if (is.na(v) || v < 0L || v > 2e9) {
     .api_abort("Invalid `cursor`.")
   }
   v

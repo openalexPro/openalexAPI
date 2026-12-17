@@ -1,5 +1,17 @@
 # openalexAPI (development version)
 
+Security fixes; please update.
+
+* The page's files are served from memory on one route each. Before, the folder route (`plumber2::api_assets()`, i.e. `routr::resource_route()` 2.0.0) followed `../` in a raw request path, so any client that reached the server could read every file the server process can read (e.g. `GET /assets/../../../../etc/hosts` with `curl --path-as-is`; browsers clean such paths themselves).
+
+* New argument `allowed_hosts` of `serve_corpus()`: the server answers only to these `Host` names, other requests get HTTP 403, so other web sites cannot read a local server through DNS rebinding. By default a server on `127.0.0.1` (the default) answers to `127.0.0.1`, `localhost` and `::1` only. **Behind a reverse proxy or tunnel on the same machine, add the public name**, e.g. `allowed_hosts = c("openalex.example.org", "127.0.0.1", "localhost")`; a server on another `host` (e.g. `0.0.0.0`, the Docker image) still answers to any name.
+
+* As in OpenAlex, `page` reaches the first 10,000 results (`page` x `per_page`); `cursor` paging goes further. A large `page` caused a slow scan or an integer overflow.
+
+* An unexpected error (HTTP 500) answers "The server could not answer this request." and writes the details (SQL, paths) to the server log instead of the response.
+
+* The page is sent with a Content-Security-Policy (`default-src 'self'`, no framing) and `X-Content-Type-Options: nosniff`.
+
 # openalexAPI 0.1.7
 
 * Agent skill `openalex-api` in `inst/skills` (STANDARD P11, openalexPro/openalexPro_Ecosystem#7); install it with `openalexEcosystemCore::skill_install(which = "packages")`.

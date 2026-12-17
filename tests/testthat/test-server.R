@@ -528,6 +528,75 @@ test_that("the web page is served; `/` stays JSON for queries", {
   expect_equal(httr2::resp_content_type(r), "application/json")
 })
 
+test_that("the page's files are the only files served", {
+  url <- local_server()
+  get <- function(path, host = NULL) {
+    r <- httr2::request(paste0(url, path)) |>
+      httr2::req_error(is_error = function(x) FALSE) |>
+      httr2::req_options(path_as_is = TRUE)
+    if (!is.null(host)) {
+      r <- httr2::req_headers(r, Host = host)
+    }
+    httr2::req_perform(r)
+  }
+  # no way out of the page's folder (routr's folder route followed `../`)
+  for (p in c(
+    "/assets/../DESCRIPTION",
+    "/assets/../../../../../../../../../../etc/hosts",
+    "/assets/index.html",
+    "/assets/"
+  )) {
+    expect_equal(httr2::resp_status(get(p)), 404, label = p)
+  }
+  js <- get("/assets/app.js")
+  expect_equal(httr2::resp_content_type(js), "text/javascript")
+  expect_equal(httr2::resp_header(js, "x-content-type-options"), "nosniff")
+  expect_match(httr2::resp_body_string(js), "loadCorpus")
+  expect_match(
+    httr2::resp_header(get("/app"), "content-security-policy"),
+    "frame-ancestors 'none'"
+  )
+  # other host names (DNS rebinding) are refused on every route
+  for (p in c("/corpus", "/app", "/assets/app.js", "/works?per_page=1")) {
+    expect_equal(httr2::resp_status(get(p, "evil.example")), 403, label = p)
+  }
+  expect_equal(httr2::resp_status(get("/corpus", "localhost:1")), 200)
+})
+
+test_that("the Host check reads names with and without port", {
+  req <- function(h) list(get_header = function(name) h)
+  ok <- function(h, allowed = c("127.0.0.1", "localhost", "::1")) {
+    is.null(tryCatch(.api_check_host(req(h), allowed), error = identity))
+  }
+  expect_true(ok("127.0.0.1:8000"))
+  expect_true(ok("LOCALHOST"))
+  expect_true(ok("[::1]:8000"))
+  expect_true(ok(NULL))
+  expect_false(ok("evil.example"))
+  expect_false(ok("127.0.0.1.evil.example:8000"))
+  expect_true(ok("evil.example", "*"))
+  expect_true(ok("openalex.example.org", "openalex.example.org"))
+  e <- tryCatch(
+    .api_check_host(req("evil.example"), "localhost"),
+    error = identity
+  )
+  expect_equal(e$status, 403L)
+})
+
+test_that("pages reach the first 10,000 results, cursors go further", {
+  expect_equal(.api_offset(list(page = 50), 200L), 9800L)
+  expect_error(.api_offset(list(page = 51), 200L), "10,000")
+  expect_error(.api_offset(list(page = 2147483647), 200L), "10,000")
+  expect_equal(
+    .api_offset(list(cursor = jsonlite::base64_enc("20000")), 25L),
+    20000L
+  )
+  expect_error(
+    .api_offset(list(cursor = jsonlite::base64_enc("9999999999")), 25L),
+    "cursor"
+  )
+})
+
 test_that("online tests skip on OpenAlex's 5xx, not on the server's own crash", {
   skips <- function(status, text = "{}") {
     inherits(

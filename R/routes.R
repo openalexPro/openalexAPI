@@ -33,6 +33,13 @@
 #'   `api_key`) available to the network.
 #' @param api_key OpenAlex API key for translation requests that bring none.
 #'   Not needed: translation is free.
+#' @param allowed_hosts Host names the server answers to (the `Host` header,
+#'   without port); other requests get HTTP 403. This stops other web sites
+#'   from reading a local server through DNS rebinding. The default, `NULL`,
+#'   allows `127.0.0.1`, `localhost` and `::1` when `host` is one of them, and
+#'   any name otherwise. Behind a reverse proxy or tunnel on the same machine,
+#'   add the public name, e.g. `c("openalex.example.org", "127.0.0.1",
+#'   "localhost")`. `"*"` allows any name.
 #' @param root The OpenAlex API used for translation.
 #' @param block Block the R session while serving.
 #' @param ... Passed to [prepare_corpus()].
@@ -45,9 +52,12 @@ serve_corpus <- function(
   api_key = NULL,
   root = "https://api.openalex.org",
   block = TRUE,
+  allowed_hosts = NULL,
   ...
 ) {
-  if (!host %in% c("127.0.0.1", "localhost", "::1")) {
+  loopback <- c("127.0.0.1", "localhost", "::1")
+  allowed_hosts <- allowed_hosts %||% if (host %in% loopback) loopback else "*"
+  if (!host %in% loopback) {
     warning(
       "`host = \"",
       host,
@@ -56,7 +66,12 @@ serve_corpus <- function(
     )
   }
   db <- prepare_corpus(corpus, ...)
-  app <- .api_app(db, api_key = api_key, root = root)
+  app <- .api_app(
+    db,
+    api_key = api_key,
+    root = root,
+    allowed_hosts = allowed_hosts
+  )
   message(
     "Serving ",
     corpus,
@@ -104,7 +119,12 @@ serve_corpus <- function(
 #' Build the plumber2 app for a prepared corpus database
 #' @keywords internal
 #' @noRd
-.api_app <- function(db, api_key = NULL, root = "https://api.openalex.org") {
+.api_app <- function(
+  db,
+  api_key = NULL,
+  root = "https://api.openalex.org",
+  allowed_hosts = "*"
+) {
   con <- .api_open(db)
   columns <- DBI::dbGetQuery(con, "DESCRIBE works")$column_name
   ctx <- list(
@@ -127,22 +147,37 @@ serve_corpus <- function(
     json
   }
   # Every handler: an oaapi_error becomes its status with OpenAlex's body or
-  # {error, message}; anything else a 500
+  # {error, message}; anything else a 500 whose details go to the server log
+  # only (they hold SQL and paths)
   guard <- function(fn) {
     force(fn)
     function(request, response, ...) {
-      tryCatch(fn(request, response, ...), error = function(e) {
-        status <- if (inherits(e, "oaapi_error")) e$status else 500L
-        body <- if (inherits(e, "oaapi_error") && !is.null(e$body)) {
-          e$body
-        } else {
-          .api_json(list(
-            error = if (status >= 500L) "Internal error" else "Invalid query",
-            message = conditionMessage(e)
-          ))
+      tryCatch(
+        {
+          .api_check_host(request, allowed_hosts)
+          fn(request, response, ...)
+        },
+        error = function(e) {
+          own <- inherits(e, "oaapi_error")
+          status <- if (own) e$status else 500L
+          if (!own) {
+            message("openalexAPI: internal error: ", conditionMessage(e))
+          }
+          body <- if (own && !is.null(e$body)) {
+            e$body
+          } else {
+            .api_json(list(
+              error = if (status >= 500L) "Internal error" else "Invalid query",
+              message = if (own) {
+                conditionMessage(e)
+              } else {
+                "The server could not answer this request."
+              }
+            ))
+          }
+          json_ok(response, body, status)
         }
-        json_ok(response, body, status)
-      })
+      )
     }
   }
   key_of <- function(request) {
@@ -305,7 +340,7 @@ serve_corpus <- function(
   # the web page; never an empty path, which could serve the working directory
   www <- system.file("www", package = "openalexAPI")
   if (nzchar(www) && file.exists(file.path(www, "index.html"))) {
-    app <- .api_add_page(app, www)
+    app <- .api_add_page(app, www, guard)
   } else {
     message(
       "openalexAPI's web page (inst/www) was not found; serving the API only."
@@ -318,30 +353,87 @@ serve_corpus <- function(
 #'
 #' The links to the files carry a stamp of their content (`?v=`), and `/app`
 #' is not cached, so a browser loads new files after an upgrade instead of
-#' running a cached old `app.js` next to a new `query.js`.
+#' running a cached old `app.js` next to a new `query.js`. The files are read
+#' once and served from memory on one route each: a folder route
+#' (`plumber2::api_assets()`, routr 2.0.0) follows `../` out of the folder.
+#' `guard`: the host check and error handling of the API routes.
 #' @keywords internal
 #' @noRd
-.api_add_page <- function(app, www) {
-  files <- c("style.css", "query.js", "app.js")
-  stamp <- substr(
-    .api_md5(unlist(lapply(file.path(www, files), readLines, warn = FALSE))),
-    1,
-    10
+.api_add_page <- function(app, www, guard = function(fn) fn) {
+  types <- c(
+    "style.css" = "text/css",
+    "query.js" = "text/javascript",
+    "app.js" = "text/javascript"
   )
-  html <- paste(
-    readLines(file.path(www, "index.html"), warn = FALSE),
-    collapse = "\n"
+  read <- function(f) {
+    readLines(file.path(www, f), warn = FALSE, encoding = "UTF-8")
+  }
+  stamp <- substr(.api_md5(unlist(lapply(names(types), read))), 1, 10)
+  html <- gsub(
+    "{{v}}",
+    stamp,
+    paste(read("index.html"), collapse = "\n"),
+    fixed = TRUE
   )
-  html <- gsub("{{v}}", stamp, html, fixed = TRUE)
-  app |>
-    plumber2::api_get(
-      "/app",
-      function(response, ...) {
-        response$status <- 200L
-        response$set_header("Cache-Control", "no-cache")
-        html
-      },
-      serializers = list("text/html" = function(x) x)
-    ) |>
-    plumber2::api_assets("/assets", www)
+  csp <- paste(
+    "default-src 'self'; frame-ancestors 'none'; base-uri 'none';",
+    "form-action 'self'"
+  )
+  app <- plumber2::api_get(
+    app,
+    "/app",
+    guard(function(request, response, ...) {
+      response$status <- 200L
+      response$set_header("Cache-Control", "no-cache")
+      response$set_header("Content-Security-Policy", csp)
+      response$set_header("X-Content-Type-Options", "nosniff")
+      html
+    }),
+    serializers = list("text/html" = function(x) x)
+  )
+  for (f in names(types)) {
+    app <- local({
+      body <- paste(read(f), collapse = "\n")
+      plumber2::api_get(
+        app,
+        paste0("/assets/", f),
+        guard(function(request, response, ...) {
+          response$status <- 200L
+          response$set_header("Cache-Control", "max-age=86400")
+          response$set_header("X-Content-Type-Options", "nosniff")
+          body
+        }),
+        serializers = stats::setNames(list(function(x) x), types[[f]])
+      )
+    })
+  }
+  app
+}
+
+#' Refuse a request whose `Host` is not allowed (HTTP 403)
+#'
+#' `allowed`: host names, or `"*"` for any. A request without a `Host`
+#' header (HTTP/1.0) passes: a browser always sends one.
+#' @keywords internal
+#' @noRd
+.api_check_host <- function(request, allowed) {
+  if ("*" %in% allowed) {
+    return(invisible())
+  }
+  h <- request$get_header("host")
+  if (!length(h) || !nzchar(h)) {
+    return(invisible())
+  }
+  name <- tolower(gsub("^\\[|\\]$", "", sub(":[0-9]+$", "", h)))
+  if (!name %in% tolower(allowed)) {
+    .api_abort(
+      sprintf(
+        "Host `%s` is not allowed. To serve under this name, start the server with `serve_corpus(allowed_hosts = c(\"%s\", ...))`.",
+        name,
+        name
+      ),
+      403L
+    )
+  }
+  invisible()
 }
