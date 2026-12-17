@@ -79,8 +79,9 @@ What it accepts and does:
   download, text in another) is reported. The columns that filters compare as
   numbers, dates or booleans are converted back, with a count of values that
   could not be read.
-- **Extra columns** that are not OpenAlex fields are served as they are, and
-  can be selected, but not filtered on.
+- **Extra columns** that are not OpenAlex fields are served as they are and
+  can be selected. Those named `<prefix>_<name>` with a registered prefix
+  (STANDARD.md S5) are also filters (see [Extra columns](#extra-columns)).
 
 # Serving
 
@@ -412,6 +413,31 @@ for `pro_fetch()`.
 | people and places | `authorships.author.id`, `authorships.author.orcid`, `authorships.institutions.id`, `authorships.institutions.lineage`, `authorships.institutions.country_code`, `authorships.institutions.type`, `authorships.countries`, `funders.id` |
 | source and topics | `primary_location.source.id`, `primary_location.source.type`, `primary_location.source.issn`, `primary_location.source.publisher_lineage` (= `host_organization_lineage`), `primary_topic.id`, `primary_topic.subfield.id`, `primary_topic.field.id`, `primary_topic.domain.id`, `topics.id`, `keywords.id`, `sustainable_development_goals.id` |
 | identifiers and citations | `ids.openalex`, `ids.pmid`, `ids.pmcid`, `doi`, `referenced_works` (`cites:`), `cited_by` |
+
+## Extra columns {#extra-columns}
+
+Columns that importers and annotators add to a corpus, named
+`<prefix>_<name>` with a registered prefix (`policy_`, `zenodo_`, `overton_`,
+`snowball_`, `vectorcomp_`, …; STANDARD.md S5), are filters under their own
+names. What they allow depends on their type:
+
+| Type | Filter | Also |
+|---|---|---|
+| text | `policy_doc_type:law` (ignoring case) | `policy_doc_type.search:`, `.search.exact:` (words, phrases); `group_by` |
+| list of text | any element matches | `.search`, `.search.exact`; `group_by` |
+| number | `overton_citation_count:>5`, ranges | `sort`; `group_by` |
+| true/false | `snowball_is_keypaper:true` | `group_by` |
+| date | comparisons and ranges | `sort` |
+
+Other types (structs, maps) are only served. Full-text columns
+(`<prefix>_fulltext`) are also searched by `search=` (see
+[Full-text search](#full-text-search)).
+
+OpenAlex's translator does not know these columns, but it still turns a
+classic URL into an OQO and only marks them as unknown; openalexAPI uses that
+OQO. So `/works?filter=policy_doc_type:law|policy&group_by=policy_doc_type`
+works, and so does an OQO. OQL cannot name them (OpenAlex's parser stops at
+an unknown field). `/corpus` lists them with the other filters.
 
 The query structure is the same as in OpenAlex:
 

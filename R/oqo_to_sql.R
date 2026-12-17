@@ -39,7 +39,8 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
 #' @keywords internal
 #' @noRd
 .api_oqo_sql <- function(oqo, con, columns, state, top = TRUE) {
-  registry <- .api_registry_works()
+  state$registry <- state$registry %||% .api_registry_works(con)
+  registry <- state$registry
   state$n <- state$n %||% 0L
   temp_name <- function(prefix) {
     state$n <- state$n + 1L
@@ -48,7 +49,7 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
   if (!identical(oqo$get_rows %||% "works", "works")) {
     .api_abort(sprintf("Only works can be queried, not `%s`.", oqo$get_rows))
   }
-  group <- if (top) .api_group_spec(oqo$group_by, columns)
+  group <- if (top) .api_group_spec(oqo$group_by, columns, con = con)
   if (identical(oqo$corpus, "all") || is.list(oqo$corpus)) {
     # corpus choice is meaningless locally: the corpus is what was downloaded
     oqo$corpus <- NULL
@@ -178,7 +179,7 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
         x$operator %||% "is"
       ))
     }
-    keys <- .api_set_keys(column, columns)
+    keys <- .api_set_keys(column, columns, con)
     sub <- .api_oqo_sql(x$value, con, columns, state, top = FALSE)
     walk <- x$value$walks
     if (
@@ -191,7 +192,7 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
       )
     }
     sub_keys <- if (length(walk)) {
-      .api_set_keys(walk[[1]]$column_id %||% "", columns)
+      .api_set_keys(walk[[1]]$column_id %||% "", columns, con)
     } else {
       "[oaapi_id]"
     }
@@ -332,7 +333,12 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
 #' shows the works without a value as the group `unknown`.
 #' @keywords internal
 #' @noRd
-.api_group_spec <- function(group_by, columns = NULL, nested = FALSE) {
+.api_group_spec <- function(
+  group_by,
+  columns = NULL,
+  nested = FALSE,
+  con = NULL
+) {
   if (!length(group_by)) {
     return(NULL)
   }
@@ -353,16 +359,16 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
     ))
   }
   inner <- if (length(group_by) > 1L) {
-    .api_group_spec(group_by[-1], columns, nested = TRUE)
+    .api_group_spec(group_by[-1], columns, nested = TRUE, con = con)
   }
   column <- group_by[[1]]$column_id %||% ""
   unknown <- grepl(":include_unknown$", column)
   column <- sub(":include_unknown$", "", column)
-  pairs <- .api_groups_works()[column]
+  pairs <- .api_groups_works(con)[column]
   if (is.na(pairs)) {
     .api_abort(sprintf("Cannot group by `%s`.", column))
   }
-  need <- .api_registry_works()[[column]]$need
+  need <- .api_registry_works(con)[[column]]$need
   if (!is.null(columns) && !all(need %in% columns)) {
     .api_abort(sprintf("Column `%s` is not available in this corpus.", column))
   }
@@ -406,18 +412,18 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
 #' comparing with a set of works (`in`)
 #' @keywords internal
 #' @noRd
-.api_set_keys <- function(column, columns = NULL) {
+.api_set_keys <- function(column, columns = NULL, con = NULL) {
   if (column %in% c("ids.openalex", "openalex", "cited_by")) {
     return("[oaapi_id]")
   }
   if (column == "referenced_works") {
     return("oaapi_refs") # already id_key()s
   }
-  pairs <- .api_groups_works()[column]
+  pairs <- .api_groups_works(con)[column]
   if (is.na(pairs)) {
     .api_abort(sprintf("`%s` cannot be compared with a set of works.", column))
   }
-  need <- .api_registry_works()[[column]]$need
+  need <- .api_registry_works(con)[[column]]$need
   if (!is.null(columns) && !all(need %in% columns)) {
     .api_abort(sprintf("Column `%s` is not available in this corpus.", column))
   }

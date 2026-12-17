@@ -278,7 +278,7 @@ serve_corpus <- function(
     plumber2::api_get(
       "/corpus",
       guard(function(request, response, ...) {
-        reg <- .api_registry_works()
+        reg <- .api_registry_works(ctx$con)
         ok <- vapply(reg, function(e) all(e$need %in% ctx$columns), TRUE)
         json_ok(
           response,
@@ -300,7 +300,10 @@ serve_corpus <- function(
             ))),
             filters = sort(names(reg)[ok]),
             filters_unavailable = sort(names(reg)[!ok]),
-            group_by = intersect(names(.api_groups_works()), names(reg)[ok])
+            group_by = intersect(
+              names(.api_groups_works(ctx$con)),
+              names(reg)[ok]
+            )
           ))
         )
       }),

@@ -56,8 +56,14 @@
     jsonlite::fromJSON(resp$body, simplifyVector = FALSE),
     error = function(e) NULL
   )
+  # OpenAlex answers 400 when only columns it does not know are wrong, but
+  # still sends the OQO; those may be the corpus's extra columns
+  extra <- resp$status %in% c(200L, 400L) && .api_only_extra_columns(out)
   if (
-    resp$status != 200L || is.null(out$oqo) || isFALSE(out$validation$valid)
+    !extra &&
+      (resp$status != 200L ||
+        is.null(out$oqo) ||
+        isFALSE(out$validation$valid))
   ) {
     .api_abort(
       "OpenAlex could not translate the query.",
@@ -70,4 +76,30 @@
   }
   assign(key, out, envir = .api_cache)
   out
+}
+
+#' Is a translation invalid only because of the corpus's extra columns?
+#'
+#' OpenAlex's translator still returns the OQO for a classic URL with columns
+#' it does not know (checked live: filters, OR, ranges, `.search`, `group_by`,
+#' `sort`), each an `invalid_column` error. When all errors are such columns
+#' with a registered prefix (`<prefix>_<name>`, STANDARD.md S5), the OQO is
+#' used; whether the corpus has them is checked when it runs. OQL with such a
+#' column does not parse, so it gets no OQO.
+#' @keywords internal
+#' @noRd
+.api_only_extra_columns <- function(out) {
+  errors <- out$validation$errors
+  if (is.null(out$oqo) || !length(errors)) {
+    return(FALSE)
+  }
+  prefixes <- openalexEcosystemCore::standard_prefixes()$prefix
+  re <- paste0("^'(", paste(prefixes, collapse = "|"), ")_[A-Za-z0-9_.]+'")
+  all(vapply(
+    errors,
+    function(e) {
+      identical(e$type, "invalid_column") && grepl(re, e$message %||% "")
+    },
+    TRUE
+  ))
 }

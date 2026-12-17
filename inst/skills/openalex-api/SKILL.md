@@ -122,6 +122,9 @@ openalexAPI registers no settings or keyring entries in openalexEcosystemCore;
 - Refused with HTTP 400 (named in the message): collections, semantic search,
   `group_by` with bins or conditions, walks with `where`, OQL comparisons.
 - `group_by` display names for countries, languages and licenses are codes.
+- Extra columns `<prefix>_<name>` (registered prefix, e.g. `policy_doc_type`)
+  are filters, `.search`, sort and `group_by` keys by type; use classic URLs
+  or OQO, not OQL (OpenAlex's parser rejects unknown fields).
 - An openalexPro corpus has no `links/`, so `/links` is empty (citations are in
   `referenced_works`).
 - Extra non-OpenAlex columns are served and selectable but not filterable.

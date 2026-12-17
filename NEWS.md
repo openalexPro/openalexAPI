@@ -6,6 +6,8 @@
 
 * Full texts: text columns named `<prefix>_fulltext` (STANDARD.md S5, e.g. `policy_fulltext` from openalexImportPolicy) are searched by `search=` and `fulltext.search` (with phrases, wildcards and proximity), as OpenAlex searches its full texts; `title_and_abstract.search` does not. New filter and `group_by` column `has_fulltext`; `/corpus` lists the full-text columns under `fulltext`. Cached databases are rebuilt once (new layout).
 
+* Extra columns (`<prefix>_<name>` with a registered prefix, STANDARD.md S5, e.g. `policy_doc_type`, `overton_citation_count`) are filters under their own names, by type: text (ignoring case) and lists of text, also as `<column>.search` / `.search.exact`; numbers (ranges, sort); true/false; dates (comparisons, sort). Text, lists, numbers and true/false can be grouped by. Classic URLs reach them: OpenAlex's translator still returns the OQO, marking only these columns unknown (HTTP 400), and that OQO is used. OQL cannot name them.
+
 * A `group_by` entry with keys this server does not handle (`bins`, `values`, `where`, `conditions` of OQL pipelines) is refused with HTTP 400 instead of being grouped without them.
 
 * `prepare_corpus()` (and so `serve_corpus()`) reports a build (#24): why a cached database is not reused (no cache yet, corpus or database layout changed, `rebuild = TRUE`), each step with the time and the time elapsed (`[11:12:03 +2m 10s] full-text index (stemmed, for search)`), and at the end the number of works, the database size and the old database removed. A reused database is named. New argument `verbose = FALSE` builds silently. `serve_corpus()` starts its address line with "Ready.".
