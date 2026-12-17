@@ -50,49 +50,62 @@ leaf <- function(column_id, value, operator = NULL, is_negated = FALSE) {
 }
 
 # A server for a corpus in a background R process; stopped with the calling
-# frame. Returns its root URL.
+# frame. Returns its root URL. httpuv::randomPort() only checks that a port is
+# free when it picks it; another process can take it before the server binds
+# ("Failed to create server"), so that is retried on a new port.
 local_server <- function(corpus = fixture("corpus_jq"), env = parent.frame()) {
   skip_if_not_installed("callr")
-  port <- httpuv::randomPort()
   cache <- file.path(tempdir(), "oaapi-cache")
   pkg <- normalizePath(test_path("..", ".."))
-  p <- callr::r_bg(
-    function(pkg, corpus, port, cache) {
-      # a source tree (devtools::test) has R/; an installed package (covr,
-      # R CMD check) has a DESCRIPTION but no sources, so load it instead
-      if (
-        dir.exists(file.path(pkg, "R")) &&
-          length(list.files(file.path(pkg, "R"), "[.]R$")) > 0
-      ) {
-        pkgload::load_all(pkg, quiet = TRUE)
-      } else {
-        library(openalexAPI)
+  for (attempt in 1:5) {
+    port <- httpuv::randomPort()
+    p <- callr::r_bg(
+      function(pkg, corpus, port, cache) {
+        # a source tree (devtools::test) has R/; an installed package (covr,
+        # R CMD check) has a DESCRIPTION but no sources, so load it instead
+        if (
+          dir.exists(file.path(pkg, "R")) &&
+            length(list.files(file.path(pkg, "R"), "[.]R$")) > 0
+        ) {
+          pkgload::load_all(pkg, quiet = TRUE)
+        } else {
+          library(openalexAPI)
+        }
+        serve_corpus(corpus, port = port, cache_dir = cache)
+      },
+      args = list(
+        pkg = pkg,
+        corpus = normalizePath(corpus),
+        port = port,
+        cache = cache
+      )
+    )
+    withr::defer(p$kill(), envir = env)
+    url <- paste0("http://127.0.0.1:", port)
+    for (i in 1:100) {
+      ok <- tryCatch(
+        httr2::request(paste0(url, "/corpus")) |>
+          httr2::req_timeout(2) |>
+          httr2::req_perform(),
+        error = function(e) NULL
+      )
+      if (!is.null(ok)) {
+        return(url)
       }
-      serve_corpus(corpus, port = port, cache_dir = cache)
-    },
-    args = list(
-      pkg = pkg,
-      corpus = normalizePath(corpus),
-      port = port,
-      cache = cache
-    )
-  )
-  withr::defer(p$kill(), envir = env)
-  url <- paste0("http://127.0.0.1:", port)
-  for (i in 1:100) {
-    ok <- tryCatch(
-      httr2::req_perform(httr2::request(paste0(url, "/corpus"))),
-      error = function(e) NULL
-    )
-    if (!is.null(ok)) {
-      return(url)
+      if (!p$is_alive()) {
+        break
+      }
+      Sys.sleep(0.2)
     }
-    if (!p$is_alive()) {
-      stop("server died: ", p$read_all_error())
+    if (p$is_alive()) {
+      stop("server did not start: ", p$read_error())
     }
-    Sys.sleep(0.2)
+    err <- p$read_all_error()
+    if (!grepl("Failed to create server", err, fixed = TRUE)) {
+      stop("server died: ", err)
+    }
   }
-  stop("server did not start: ", p$read_error())
+  stop("server died: no free port after 5 attempts: ", err)
 }
 
 # GET or POST against the test server; list(status, json, text)
