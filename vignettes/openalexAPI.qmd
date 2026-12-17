@@ -118,7 +118,8 @@ serve_corpus("/data/corpus", host = "0.0.0.0", port = 8000,
 - **Network:** the server needs outbound access to `api.openalex.org` to
   translate classic URLs and OQL.
 - **First start:** it builds the database cache, which takes minutes for a
-  large corpus. To avoid this, build it beforehand with `prepare_corpus()`
+  large corpus (each step is reported with the time elapsed; an update of
+  openalexAPI that changes the database layout rebuilds it once). To avoid this, build it beforehand with `prepare_corpus()`
   (on the server or elsewhere, then copy `cache_dir`).
 - **Keeping it running:** use a systemd service or a container that restarts
   the process after a crash or reboot.

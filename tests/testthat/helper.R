@@ -3,7 +3,11 @@ fixture <- function(name) test_path("fixtures", name)
 
 # A prepared corpus database in a per-session cache
 fixture_db <- function(name = "corpus_jq") {
-  prepare_corpus(fixture(name), cache_dir = file.path(tempdir(), "oaapi-cache"))
+  prepare_corpus(
+    fixture(name),
+    cache_dir = file.path(tempdir(), "oaapi-cache"),
+    quiet = TRUE
+  )
 }
 
 # A read-only connection to a prepared fixture, closed with the calling frame
