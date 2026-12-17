@@ -11,6 +11,7 @@ serve_corpus(
   api_key = NULL,
   root = "https://api.openalex.org",
   block = TRUE,
+  allowed_hosts = NULL,
   ...
 )
 }
@@ -27,6 +28,13 @@ Not needed: translation is free.}
 \item{root}{The OpenAlex API used for translation.}
 
 \item{block}{Block the R session while serving.}
+
+\item{allowed_hosts}{Host names the server answers to (the \code{Host} header,
+without port); other requests get HTTP 403. This stops other web sites
+from reading a local server through DNS rebinding. The default, \code{NULL},
+allows \verb{127.0.0.1}, \code{localhost} and \verb{::1} when \code{host} is one of them, and
+any name otherwise. Behind a reverse proxy or tunnel on the same machine,
+add the public name, e.g. \code{c("openalex.example.org", "127.0.0.1", "localhost")}. \code{"*"} allows any name.}
 
 \item{...}{Passed to \code{\link[=prepare_corpus]{prepare_corpus()}}.}
 }

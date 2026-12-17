@@ -25,14 +25,20 @@ srv$kill()
 ```
 
 `serve_corpus(corpus, port = 8000L, host = "127.0.0.1", api_key = NULL,
-root = "https://api.openalex.org", block = TRUE, ...)`; `...` goes to
-`prepare_corpus()` (e.g. `cache_dir`, `rebuild`).
+root = "https://api.openalex.org", block = TRUE, allowed_hosts = NULL, ...)`;
+`...` goes to `prepare_corpus()` (e.g. `cache_dir`, `rebuild`).
 
 - `host = "127.0.0.1"` (default) serves only this computer. Any other host
   (e.g. `"0.0.0.0"`) opens the corpus to the network, with a warning and no
   access control. Requests are handled one at a time.
 - `api_key` is an OpenAlex key string passed on for translation requests that
   bring none. Not needed: translation is free.
+- `allowed_hosts`: the `Host` names it answers to; others get HTTP 403 (against
+  DNS rebinding). Default: loopback names when `host` is loopback, any
+  otherwise. Behind a reverse proxy or tunnel (Caddy, cloudflared) on the same
+  machine, add the public name: `allowed_hosts = c("openalex.example.org",
+  "127.0.0.1", "localhost")`.
+- `page` reaches the first 10,000 results (as OpenAlex); use `cursor` beyond.
 
 ## Prepare (optional)
 
