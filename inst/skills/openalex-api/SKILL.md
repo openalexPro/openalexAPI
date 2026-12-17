@@ -40,6 +40,9 @@ runs and each step with the elapsed time; `verbose = FALSE` silences it.
   machine, add the public name: `allowed_hosts = c("openalex.example.org",
   "127.0.0.1", "localhost")`.
 - `page` reaches the first 10,000 results (as OpenAlex); use `cursor` beyond.
+- `download_limit` (default 100,000): most works one `format=parquet`
+  download may hold; more is a 400, not a cut file. `Inf` no limit, `0` off.
+  Writing blocks other requests (~20,000 works/s).
 
 ## Prepare (optional)
 

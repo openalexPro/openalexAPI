@@ -129,7 +129,11 @@ serve_corpus("/data/corpus", host = "0.0.0.0", port = 8000,
   read-only, so users cannot change it.
 - **One request at a time:** a heavy query (a search with many terms on a
   large corpus) holds up everyone else while it runs. That is fine for a
-  group, not for public traffic. As in OpenAlex, `page` reaches the first
+  group, not for public traffic. A download (`format=parquet`) holds them up
+  while its file is written: about 20,000 works a second (100,000 works,
+  the default `download_limit`, take ~5 s and ~160 MB); sending the file
+  does not. Download files are kept in a temporary folder for an hour, so
+  allow disk space for an hour of downloads. As in OpenAlex, `page` reaches the first
   10,000 results; `cursor` paging goes further.
 - **Its own host name or port:** the page loads `/corpus` and `/assets/…` from
   the root of its host. It works at `openalex.example.org` or
@@ -367,6 +371,29 @@ Responses have the OpenAlex shape:
 
 Paging works with `page` or `cursor`, at up to 200 per page. A `sample` (with
 or without `seed`) is the same on every page.
+
+## Downloads
+
+`format=parquet` on any works query (`/works?...`, `/?oql=`, `/?oqo=`)
+returns its works as one Parquet file: every column, nested ones as they are
+(no flattening), in the query's order, with `relevance_score` for a search.
+`select` narrows the columns; `page`, `per_page` and `cursor` do not apply.
+
+```
+/works?filter=type:article,publication_year:>2015&search=coral&format=parquet
+```
+
+```{r}
+download.file(
+  "http://127.0.0.1:8000/works?filter=type:article&format=parquet",
+  "articles.parquet", mode = "wb"
+)
+```
+
+A download holds at most `serve_corpus(download_limit = )` works (100,000 by
+default; `Inf`: no limit, `0`: downloads off). A larger query is refused
+(HTTP 400) rather than cut short. Grouped queries are refused too. The web
+page offers the download in its **Share** menu.
 
 Errors are HTTP 400 with OpenAlex's own validation message for queries it
 cannot translate. For queries the local corpus cannot answer, they are

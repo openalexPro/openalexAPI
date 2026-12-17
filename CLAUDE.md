@@ -113,6 +113,11 @@ OQO --> oqo_to_sql() (registry) --> .api_execute() / .api_execute_groups() --> J
   they are built in a loop. Classic URLs: OpenAlex's `/query` answers **400 with the full
   OQO** when only unknown columns are wrong (`invalid_column`); `.api_only_extra_columns()`
   accepts that when every unknown column has a registered prefix. OQL gets no OQO.
+- **Downloads** (`format=parquet`, a view param): `.api_execute()` hands its `from`/`order`/
+  columns to `.api_download()`, which `COPY`s to a temp file in `ctx$download_dir` (the
+  read-only connection may write files); the route streams it (`response$file`,
+  `as_download`, `plumber2::Break`). Over `download_limit` is a 400, never a cut file. Writing
+  blocks the single R process (~20,000 works/s); files older than an hour are deleted.
 - **Errors**: `.api_abort(message, status, body)`; DuckDB binder errors (a struct field the
   corpus lacks) become a 400 in `.api_get()`.
 
