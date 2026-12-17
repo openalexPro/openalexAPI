@@ -16,6 +16,7 @@ serve_corpus(
   api_key = NULL,
   root = "https://api.openalex.org",
   block = TRUE,
+  allowed_hosts = NULL,
   ...
 )
 ```
@@ -44,6 +45,17 @@ serve_corpus(
 - block:
 
   Block the R session while serving.
+
+- allowed_hosts:
+
+  Host names the server answers to (the `Host` header, without port);
+  other requests get HTTP 403. This stops other web sites from reading a
+  local server through DNS rebinding. The default, `NULL`, allows
+  `127.0.0.1`, `localhost` and `::1` when `host` is one of them, and any
+  name otherwise. Behind a reverse proxy or tunnel on the same machine,
+  add the public name, e.g.
+  `c("openalex.example.org", "127.0.0.1", "localhost")`. `"*"` allows
+  any name.
 
 - ...:
 

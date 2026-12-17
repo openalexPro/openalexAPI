@@ -119,7 +119,8 @@ serve_corpus("/data/corpus", host = "0.0.0.0", port = 8000,
   is opened read-only, so users cannot change it.
 - **One request at a time:** a heavy query (a search with many terms on
   a large corpus) holds up everyone else while it runs. That is fine for
-  a group, not for public traffic.
+  a group, not for public traffic. As in OpenAlex, `page` reaches the
+  first 10,000 results; `cursor` paging goes further.
 - **Its own host name or port:** the page loads `/corpus` and
   `/assets/…` from the root of its host. It works at
   `openalex.example.org` or `example.org:8000`, not under a sub-path
@@ -140,9 +141,23 @@ and a password (create the hash with `caddy hash-password`):
     }
 
 With a proxy on the same machine, keep the default `host = "127.0.0.1"`,
-so the corpus is reachable only through the proxy. openalexPro clients
-then use `endpoint = "https://openalex.example.org"`. openalexPro sends
-no password, so if scripts should reach the server too, restrict it by
+so the corpus is reachable only through the proxy, and name the public
+host name: the server answers only to the names in `allowed_hosts` (by
+default `127.0.0.1`, `localhost` and `::1` when it listens on this
+computer only), so that other web sites cannot read it through DNS
+rebinding:
+
+``` r
+
+serve_corpus("/data/corpus", allowed_hosts = c("openalex.example.org",
+             "127.0.0.1", "localhost"), cache_dir = "/data/cache")
+```
+
+The same holds for a tunnel (e.g. `cloudflared`) that passes the public
+name on. A request under another name gets HTTP 403 with a message
+naming it. openalexPro clients then use
+`endpoint = "https://openalex.example.org"`. openalexPro sends no
+password, so if scripts should reach the server too, restrict it by
 network (a VPN or Caddy’s `remote_ip` matcher) instead of a password.
 
 ### With Docker

@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">openalexAPI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.7</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.8</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -31,9 +31,18 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/openalexPro/openalexAPI/blob/v0.1.7/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/openalexPro/openalexAPI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.1.8" id="openalexapi-018">openalexAPI 0.1.8<a class="anchor" aria-label="anchor" href="#openalexapi-018"></a></h2>
+<p>Security fixes; please update.</p>
+<ul><li><p>The page’s files are served from memory on one route each. Before, the folder route (<code><a href="https://plumber2.posit.co/reference/api_assets.html" class="external-link">plumber2::api_assets()</a></code>, i.e. <code><a href="https://routr.data-imaginist.com/reference/resource_route.html" class="external-link">routr::resource_route()</a></code> 2.0.0) followed <code>../</code> in a raw request path, so any client that reached the server could read every file the server process can read (e.g. <code>GET /assets/../../../../etc/hosts</code> with <code>curl --path-as-is</code>; browsers clean such paths themselves).</p></li>
+<li><p>New argument <code>allowed_hosts</code> of <code><a href="../reference/serve_corpus.html">serve_corpus()</a></code>: the server answers only to these <code>Host</code> names, other requests get HTTP 403, so other web sites cannot read a local server through DNS rebinding. By default a server on <code>127.0.0.1</code> (the default) answers to <code>127.0.0.1</code>, <code>localhost</code> and <code>::1</code> only. <strong>Behind a reverse proxy or tunnel on the same machine, add the public name</strong>, e.g. <code>allowed_hosts = c("openalex.example.org", "127.0.0.1", "localhost")</code>; a server on another <code>host</code> (e.g. <code>0.0.0.0</code>, the Docker image) still answers to any name.</p></li>
+<li><p>As in OpenAlex, <code>page</code> reaches the first 10,000 results (<code>page</code> x <code>per_page</code>); <code>cursor</code> paging goes further. A large <code>page</code> caused a slow scan or an integer overflow.</p></li>
+<li><p>An unexpected error (HTTP 500) answers “The server could not answer this request.” and writes the details (SQL, paths) to the server log instead of the response.</p></li>
+<li><p>The page is sent with a Content-Security-Policy (<code>default-src 'self'</code>, no framing) and <code>X-Content-Type-Options: nosniff</code>.</p></li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.7" id="openalexapi-017">openalexAPI 0.1.7<a class="anchor" aria-label="anchor" href="#openalexapi-017"></a></h2>
 <ul><li><p>Agent skill <code>openalex-api</code> in <code>inst/skills</code> (STANDARD P11, openalexPro/openalexPro_Ecosystem#7); install it with <code>openalexEcosystemCore::skill_install(which = "packages")</code>.</p></li>
