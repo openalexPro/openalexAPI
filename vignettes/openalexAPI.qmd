@@ -163,9 +163,29 @@ serve_corpus("/data/corpus", allowed_hosts = c("openalex.example.org",
 The same holds for a tunnel (e.g. `cloudflared`) that passes the public name
 on. A request under another name gets HTTP 403 with a message naming it.
 openalexPro clients then use
-`endpoint = "https://openalex.example.org"`. openalexPro sends no password,
-so if scripts should reach the server too, restrict it by network (a VPN or
-Caddy's `remote_ip` matcher) instead of a password.
+`endpoint = "https://openalex.example.org"`. The login of the proxy goes in
+openalexPro's setting `headers` (openalexPro >= 0.22.0), which sends request
+headers to one host only, their values taken from the keyring. For the Caddy
+password above that is the header `Authorization` with the value `Basic` and
+the base64-encoded `team:<password>` (it replaces the header that carries the
+user's OpenAlex key, so translations use the key given to `serve_corpus()`);
+for a server behind
+[Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/identity/service-tokens/),
+for example, a service token in two headers:
+
+```{r}
+keyring::key_set("CF_ACCESS_ID") # Client ID of the service token
+keyring::key_set("CF_ACCESS_SECRET") # Client Secret
+openalexEcosystemCore::eco_set("openalexPro", headers = list(
+  "openalex.example.org" = list(
+    "CF-Access-Client-Id" = "CF_ACCESS_ID",
+    "CF-Access-Client-Secret" = "CF_ACCESS_SECRET"
+  )
+))
+```
+
+See *Your own server* in openalexPro's `pro_query()` vignette. Without a login,
+restrict the server by network instead (a VPN or Caddy's `remote_ip` matcher).
 
 ## With Docker
 
