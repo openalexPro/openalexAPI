@@ -104,6 +104,13 @@ OQO --> oqo_to_sql() (registry) --> .api_execute() / .api_execute_groups() --> J
   `walks` column's group identities), compared with `list_has_any(<keys>, ...)`
   (`.api_set_keys()`: group identities, `oaapi_refs` for `referenced_works`). Temp names are
   numbered by a shared `state` so nested levels never collide.
+- **Extra columns** (`<prefix>_<name>`, registered prefixes from
+  `openalexEcosystemCore::standard_prefixes()`): `.api_extra_columns(con)` builds registry
+  entries and group SQL by DuckDB type from `DESCRIBE works`; `.api_registry_works(con)` /
+  `.api_groups_works(con)` append them (no `con`, none). The `.reg_*` helpers `force(expr)`:
+  they are built in a loop. Classic URLs: OpenAlex's `/query` answers **400 with the full
+  OQO** when only unknown columns are wrong (`invalid_column`); `.api_only_extra_columns()`
+  accepts that when every unknown column has a registered prefix. OQL gets no OQO.
 - **Errors**: `.api_abort(message, status, body)`; DuckDB binder errors (a struct field the
   corpus lacks) become a 400 in `.api_get()`.
 

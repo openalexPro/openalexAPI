@@ -83,6 +83,7 @@
 
 # A number column (`>`, `>=`, `<`, `<=`, `is`)
 .reg_num <- function(expr, need) {
+  force(expr) # built in loops: no lazy promise
   list(
     need = need,
     sort = expr,
@@ -95,6 +96,7 @@
 
 # A date column; `fixed_op` for from_/to_publication_date
 .reg_date <- function(expr, need, fixed_op = NULL) {
+  force(expr) # built in loops: no lazy promise
   list(
     need = need,
     sort = expr,
@@ -111,6 +113,7 @@
 
 # A string column, compared ignoring case
 .reg_str <- function(expr, need) {
+  force(expr) # built in loops: no lazy promise
   list(
     need = need,
     sort = expr,
@@ -130,6 +133,7 @@
 
 # A list of strings, any element matching (ignoring case)
 .reg_str_list <- function(expr, need) {
+  force(expr) # built in loops: no lazy promise
   list(
     need = need,
     sort = NULL,
@@ -149,6 +153,7 @@
 
 # An ID column, compared on id_key()
 .reg_id <- function(expr, need) {
+  force(expr) # built in loops: no lazy promise
   list(
     need = need,
     sort = NULL,
@@ -167,6 +172,7 @@
 
 # A list of IDs, any element matching on id_key()
 .reg_id_list <- function(expr, need) {
+  force(expr) # built in loops: no lazy promise
   list(
     need = need,
     sort = NULL,
@@ -186,6 +192,7 @@
 
 # A boolean column, or a condition (`has_doi`): true -> it, false -> its negation
 .reg_bool <- function(expr, need) {
+  force(expr) # built in loops: no lazy promise
   list(need = need, sort = NULL, cond = function(op, v, con, column) {
     .api_op(op, column, "is")
     if (.api_bool(v, column)) {
@@ -201,7 +208,7 @@
 #' The works column registry
 #' @keywords internal
 #' @noRd
-.api_registry_works <- function() {
+.api_registry_works <- function(con = NULL) {
   inst_list <- function(field) {
     paste0(
       "flatten(list_transform(authorships, lambda a: ",
@@ -399,7 +406,7 @@
       }
     )
   ) |>
-    c(.api_search_entries())
+    c(.api_search_entries(), .api_extra_columns(con)$registry)
 }
 
 # -- group_by keys ----------------------------------------------------------------
@@ -419,7 +426,7 @@
 #' (dates, `fwci`, `doi`, `cited_by`) are absent.
 #' @keywords internal
 #' @noRd
-.api_groups_works <- function() {
+.api_groups_works <- function(con = NULL) {
   pair <- function(k, d, g) {
     sprintf(
       "{'g': CAST(%s AS VARCHAR), 'k': CAST(%s AS VARCHAR), 'd': CAST(%s AS VARCHAR)}",
@@ -558,6 +565,86 @@
       "x.display_name"
     ),
     "ids.openalex" = one("id", id = TRUE),
-    "referenced_works" = many("referenced_works", "x", id = TRUE)
+    "referenced_works" = many("referenced_works", "x", id = TRUE),
+    .api_extra_columns(con)$groups
   )
+}
+
+#' Filters, searches, sorts and groups for the corpus's extra columns
+#'
+#' Extra columns are named `<prefix>_<name>` with a registered prefix
+#' (STANDARD.md S5/I5, `openalexEcosystemCore::standard_prefixes()`), e.g.
+#' `policy_doc_type` or `overton_citation_count`. They are used under their
+#' own names, by type: text (`is`, ignoring case; `<column>.search` and
+#' `.search.exact` as words and phrases, like author names), lists of text
+#' (any element), numbers (`is`, `>`, `<`, ranges; sort), true/false, and
+#' dates (comparisons; sort). Text, lists, numbers and true/false can be
+#' grouped by. Other types (structs, maps) are only served.
+#'
+#' `con`: a connection with the `works` table, or `NULL` (no extra columns).
+#' @return A list: `registry` (entries as in `.api_registry_works()`) and
+#'   `groups` (SQL as in `.api_groups_works()`).
+#' @keywords internal
+#' @noRd
+.api_extra_columns <- function(con) {
+  none <- list(registry = list(), groups = character(0))
+  if (is.null(con)) {
+    return(none)
+  }
+  desc <- tryCatch(
+    DBI::dbGetQuery(con, "DESCRIBE works"),
+    error = function(e) NULL
+  )
+  if (is.null(desc)) {
+    return(none)
+  }
+  prefixes <- openalexEcosystemCore::standard_prefixes()$prefix
+  re <- paste0("^(", paste(prefixes, collapse = "|"), ")_[A-Za-z0-9_]+$")
+  desc <- desc[grepl(re, desc$column_name), , drop = FALSE]
+  pair <- function(x) {
+    sprintf(
+      "{'g': CAST(%1$s AS VARCHAR), 'k': CAST(%1$s AS VARCHAR), 'd': CAST(%1$s AS VARCHAR)}",
+      x
+    )
+  }
+  registry <- list()
+  groups <- character(0)
+  for (i in seq_len(nrow(desc))) {
+    name <- desc$column_name[[i]]
+    type <- desc$column_type[[i]]
+    e <- as.character(DBI::dbQuoteIdentifier(con, name))
+    one <- paste0("[", pair(e), "]")
+    many <- paste0("list_transform(", e, ", lambda x: ", pair("x"), ")")
+    search <- function(list_expr) {
+      for (exact in c(FALSE, TRUE)) {
+        s <- .api_list_search_entry(list_expr, exact)
+        s$need <- name
+        registry[[paste0(name, ".search", if (exact) ".exact")]] <<- s
+      }
+    }
+    if (type == "VARCHAR") {
+      registry[[name]] <- .reg_str(e, name)
+      search(paste0("[", e, "]"))
+      groups[[name]] <- one
+    } else if (type == "VARCHAR[]") {
+      registry[[name]] <- .reg_str_list(e, name)
+      search(e)
+      groups[[name]] <- many
+    } else if (
+      grepl(
+        "^(U?(TINY|SMALL|BIG|HUGE)?INT(EGER)?|FLOAT|DOUBLE|REAL|DECIMAL.*)$",
+        type
+      )
+    ) {
+      registry[[name]] <- .reg_num(e, name)
+      groups[[name]] <- one
+    } else if (type == "BOOLEAN") {
+      registry[[name]] <- .reg_bool(e, name)
+      registry[[name]]$missing <- paste(e, "IS NULL")
+      groups[[name]] <- one
+    } else if (grepl("^(DATE|TIMESTAMP)", type)) {
+      registry[[name]] <- .reg_date(e, name)
+    }
+  }
+  list(registry = registry, groups = groups)
 }

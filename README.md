@@ -119,15 +119,21 @@ OQO into SQL. An OQO sent directly runs without network access.
 - **Sets of works** (OQL’s “in the set (…)”): works that cite a work of
   another query, works cited by it, or works by the authors (any
   groupable column) of its works.
-- **Full-text search** over title and abstract, and over the full texts
-  that a corpus carries in `<prefix>_fulltext` columns
-  (e.g. `policy_fulltext` from openalexImportPolicy) for `search` and
-  `fulltext.search`, as in OpenAlex; `has_fulltext` filters and groups
-  by them. With `search.exact` and the `<field>.search` filters, plus
-  searches in affiliation strings and author names. All words must
-  match, quoted phrases must appear in order, proximity (`"a"~N~"b"`,
-  `"a b"~N`) works, and wildcards work with `.exact`. Results are ranked
-  by `relevance_score` (BM25).
+- **Full-text search** over title and abstract with `search`,
+  `search.exact` and the `<field>.search` filters, plus searches in
+  affiliation strings and author names. `search` and `fulltext.search`
+  also search the full texts a corpus carries in `<prefix>_fulltext`
+  columns (e.g. `policy_fulltext` from openalexImportPolicy), as
+  OpenAlex searches its full texts; `has_fulltext` filters and groups by
+  them. All words must match, quoted phrases must appear in order,
+  proximity (`"a"~N~"b"`, `"a b"~N`) works, and wildcards work with
+  `.exact`. Results are ranked by `relevance_score` (BM25).
+- **Extra columns** of the corpus (`<prefix>_<name>` with a registered
+  prefix, e.g. `policy_doc_type`, `overton_citation_count`) are filters
+  under their own names, by type: text and lists of text (also `.search`
+  and `.search.exact`), numbers (ranges, sort), true/false and dates;
+  all but dates can be grouped by. Use classic URLs or OQO: OQL cannot
+  name them.
 - **`/links`** serves the corpus’s link table (`links/` next to the
   corpus), shaped like OpenAlex’s `/links`, with all link types and
   relations the source wrote (e.g. every related identifier of a Zenodo
