@@ -1,4 +1,4 @@
-# openalexAPI (development version)
+# openalexAPI 0.1.8
 
 Security fixes; please update.
 
