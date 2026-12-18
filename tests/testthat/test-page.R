@@ -485,3 +485,19 @@ test_that("facet ticks add and remove filter values", {
     "type:article"
   )
 })
+
+test_that("facet exports are CSV with quoting", {
+  ctx <- page_js()
+  csv <- ctx$call(
+    "OAQ.toCsv",
+    list(
+      list("key", "key_display_name", "count"),
+      list("https://openalex.org/I1", "Univ, \"Main\"", 3),
+      list("x", "", 1)
+    )
+  )
+  expect_equal(
+    csv,
+    "key,key_display_name,count\r\nhttps://openalex.org/I1,\"Univ, \"\"Main\"\"\",3\r\nx,,1\r\n"
+  )
+})

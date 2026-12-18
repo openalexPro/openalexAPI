@@ -575,18 +575,20 @@ async function loadFacets(f) {
   const asks = [...(off.length ? [[f, off]] : []), ...on.map((c) => [withoutFacet(f, c), [c]])];
   let answers;
   try {
-    answers = await Promise.all(asks.map(([q, cols]) => facetCounts(q, cols)));
+    answers = await Promise.all(asks.map(async ([q, cols]) => [q, await facetCounts(q, cols)]));
   } catch (e) {
     if (seq === state.facetSeq) $("flist").replaceChildren(el("p", { class: "muted fnote", text: "Facets unavailable: " + e.message }));
     return;
   }
   if (seq !== state.facetSeq) return;
   const got = {};
-  for (const data of answers) {
-    for (const g of data.group_bys || []) got[g.group_by_key] = [g.groups || [], data.meta?.count ?? 0];
+  // per facet: its groups, its number of works, the page's query and the
+  // query it was counted for (without its own filter when it has ticks)
+  for (const [q, data] of answers) {
+    for (const g of data.group_bys || []) got[g.group_by_key] = [g.groups || [], data.meta?.count ?? 0, f, q];
   }
-  for (const c of Object.keys(got)) state.facetData[c] = [...got[c], f];
-  $("flist").replaceChildren(...state.facets.filter((c) => got[c]).map((c) => facetCard(c, ...got[c], f)));
+  Object.assign(state.facetData, got);
+  $("flist").replaceChildren(...state.facets.filter((c) => got[c]).map((c) => facetCard(c, ...got[c])));
 }
 
 // One `group_bys` request: the query's works, without its grouping or sort
@@ -633,7 +635,7 @@ function redrawFacet(col) {
 }
 
 // A facet: handle (drag to move), title, ⋮ (table or histogram, move, hide), ×
-function facetCard(col, groups, total, f) {
+function facetCard(col, groups, total, f, q) {
   const at = state.facets.indexOf(col);
   const chart = facetView(col) === "chart";
   const menu = el("button", { type: "button", class: "fmenu", title: "Facet options", "aria-haspopup": "menu",
@@ -645,6 +647,10 @@ function facetCard(col, groups, total, f) {
       redrawFacet(col);
       cardOf(col)?.querySelector(".fmenu")?.focus();
     } },
+    { sep: true },
+    { label: "Export", note: "the values and counts, as CSV", act: () => exportFacet(col, groups) },
+    { label: "View in API", note: "this facet's request (JSON), in a new tab", act: () => window.open(facetApiUrl(col, q), "_blank", "noopener") },
+    { label: "Copy OQL", note: "this facet's query, as OQL", act: () => copyFacetOql(col, q, menu) },
     { sep: true },
     ...(at > 0 ? [{ label: "Move up", act: () => moveFacet(col, at - 1) }] : []),
     ...(at < state.facets.length - 1 ? [{ label: "Move down", act: () => moveFacet(col, at + 1) }] : []),
@@ -665,6 +671,53 @@ function facetCard(col, groups, total, f) {
   for (const g of groups) state.names[OAQ.groupFilterValue(g.key)] = g.key_display_name ?? g.key;
   card.append(!chart ? listFacet(col, groups, total, f) : isNum(col) ? numberChart(col, groups, f) : barChart(col, groups, f));
   return card;
+}
+
+// A facet's values as a CSV file (key, name, count), from the counts shown
+function exportFacet(col, groups) {
+  const csv = OAQ.toCsv([["key", "key_display_name", "count"],
+    ...groups.map((g) => [g.key, g.key_display_name ?? g.key, g.count])]);
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  const a = el("a", { href: url, download: col.replace(/[^\w.-]+/g, "_") + ".csv" });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// The facet's own request: its query grouped by the column (`group_bys` for
+// OQL, which cannot take a group_by from the URL)
+function facetApiUrl(col, q) {
+  const base = location.origin + OAQ.buildUrl({ ...q, groupBy: q.mode === "oql" ? "" : col, sort: "" });
+  return q.mode === "oql" ? base + (base.includes("?") ? "&" : "?") + "group_bys=" + encodeURIComponent(col) : base;
+}
+
+// The facet's query as OQL ("... count by <column>"), from OpenAlex's free
+// translation; the corpus's own columns have none
+async function copyFacetOql(col, q, btn) {
+  const translate = async (body) => {
+    const resp = await fetch("/query", { method: "POST", headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify(body) });
+    return OAQ.parseBody(await resp.text(), resp.status);
+  };
+  try {
+    let body;
+    if (q.mode === "builder") body = { oqo: OAQ.builderOqo(q.groups, col) };
+    else if (q.mode === "classic") body = { oxurl: OAQ.buildUrl({ ...q, groupBy: col, sort: "" }) };
+    else {
+      const d = await translate({ oql: q.oql.trim() });
+      if (!d.oqo) throw new Error(errorText(d, 400));
+      const oqo = { ...d.oqo, group_by: [{ column_id: col }] };
+      delete oqo.sort_by;
+      body = { oqo };
+    }
+    const d = await translate(body);
+    const oql = d.oql_oneline || d.oql;
+    if (!oql) throw new Error(errorText(d, 400));
+    await copyText(oql, "OQL", btn, "✓");
+  } catch (e) {
+    showError("This facet has no OQL form (" + (e.message || "translation unavailable") + ").");
+  }
 }
 
 // Drag a facet by its handle onto another: it goes above or below that one
@@ -896,14 +949,16 @@ $("editoql").addEventListener("click", () => {
   $("oqltext").focus();
 });
 // Share: copy the query as a page link, OQL, API URL or OQO
-async function copyText(text, what) {
+// Copy to the clipboard; `btn` says so for a moment (`done`, or "<what> copied")
+async function copyText(text, what, btn = $("share"), done = what + " copied") {
+  const was = btn.textContent;
   try {
     await navigator.clipboard.writeText(text);
-    $("share").textContent = what + " copied";
+    btn.textContent = done;
   } catch {
     prompt(what + ":", text);
   }
-  setTimeout(() => { $("share").textContent = "Share ▾"; }, 1500);
+  setTimeout(() => { btn.textContent = was; }, 1500);
 }
 
 $("share").addEventListener("click", () => {

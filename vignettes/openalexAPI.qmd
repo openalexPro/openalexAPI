@@ -597,7 +597,11 @@ a facet by its handle (or use Move up / Move down in its ⋮ menu) to
 re-arrange the facets; the ⋮ menu also shows a facet as a **table** (a tick
 list with counts) or a **histogram** (bars; a number column such as the year
 gets bars in order and a from–to range). The browser remembers the facets,
-their order and how each is shown. A tick filters on a value, several ticks in
+their order and how each is shown. The ⋮ menu also offers **Export** (the
+facet's values and counts as a CSV file), **View in API** (the facet's
+request in a new tab: its query with `group_by=<column>`, or `group_bys` for
+OQL) and **Copy OQL** (the facet's query as OQL, "… by <column>"). For a facet
+with ticks these use its query without its own filter, as the facet shows it. A tick filters on a value, several ticks in
 one facet are alternatives (or): a facet with ticks is counted without its own
 filter, so its other values stay there to tick. In the builder a tick adds a
 line (alternatives share an "either" line); in OQL mode it first moves the

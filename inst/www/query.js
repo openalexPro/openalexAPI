@@ -131,6 +131,17 @@ var OAQ = (function () {
     return setFilterTerm(filter, col, vals.join("|"));
   }
 
+  // Rows (arrays) as CSV text: fields with a comma, quote or line break are
+  // quoted, quotes doubled
+  function toCsv(rows) {
+    return rows.map(function (r) {
+      return r.map(function (v) {
+        var t = v == null ? "" : String(v);
+        return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+      }).join(",");
+    }).join("\r\n") + "\r\n";
+  }
+
   // Operators the builder offers per filter kind (/corpus `kinds`)
   var OPS = {
     number: [["is", "="], [">", ">"], [">=", "≥"], ["<", "<"], ["<=", "≤"]],
@@ -277,5 +288,5 @@ var OAQ = (function () {
 
   return { buildUrl: buildUrl, kindOps: kindOps, pageLink: pageLink, readLink: readLink, oqoToBuilder: oqoToBuilder, parseClassic: parseClassic, builderLeaf: builderLeaf, builderOqo: builderOqo, groupFilterValue: groupFilterValue, isGrouped: isGrouped,
            parseBody: parseBody, groupByValue: groupByValue, narrowFilter: narrowFilter, filterTerms: filterTerms,
-           filterValues: filterValues, setFilterTerm: setFilterTerm, toggleFilterValue: toggleFilterValue };
+           filterValues: filterValues, setFilterTerm: setFilterTerm, toggleFilterValue: toggleFilterValue, toCsv: toCsv };
 })();
