@@ -4,7 +4,7 @@
 
 var OAQ = (function () {
   var RECORD_FIELDS = ["id", "display_name", "publication_year", "type", "cited_by_count",
-                       "authorships", "doi"];
+                       "authorships", "doi", "primary_location"];
 
   function encode(params) {
     return Object.keys(params).map(function (k) {
@@ -93,6 +93,13 @@ var OAQ = (function () {
     if (f) parts.push(f);
     keys.forEach(function (k, i) { parts.push(cols[i] + ":" + groupFilterValue(k)); });
     return parts.join(",");
+  }
+
+  // The filters of a classic filter string, one `column:value` each (the
+  // page shows them as chips; joined with "," again they are the filter)
+  function filterTerms(filter) {
+    return String(filter || "").split(",").map(function (t) { return t.trim(); })
+      .filter(function (t) { return t; });
   }
 
   // Operators the builder offers per filter kind (/corpus `kinds`)
@@ -240,5 +247,5 @@ var OAQ = (function () {
   }
 
   return { buildUrl: buildUrl, kindOps: kindOps, pageLink: pageLink, readLink: readLink, oqoToBuilder: oqoToBuilder, parseClassic: parseClassic, builderLeaf: builderLeaf, builderOqo: builderOqo, groupFilterValue: groupFilterValue, isGrouped: isGrouped,
-           parseBody: parseBody, groupByValue: groupByValue, narrowFilter: narrowFilter };
+           parseBody: parseBody, groupByValue: groupByValue, narrowFilter: narrowFilter, filterTerms: filterTerms };
 })();

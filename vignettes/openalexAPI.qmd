@@ -567,8 +567,10 @@ The differences from OpenAlex:
 
 <http://127.0.0.1:8000/> opens a page with three modes:
 
-- **Search & filters:** a search box (with an "exact" switch), a filter string
-  in OpenAlex syntax, and a clickable list of the supported filters.
+- **Search:** a search box (with an "exact" switch) and the filters as chips:
+  **+ Filter** adds one (a column from a searchable menu, then its value in
+  OpenAlex syntax), × removes one, and **Edit filters as text** shows the
+  filter string itself.
 - **Builder:** a query editor of numbered lines, as in OpenAlex's
   Advanced search. Each line is a field pill and a value; `&…` adds a line
   (a field from a searchable menu, or "Either / or …" for alternatives
@@ -581,8 +583,10 @@ The differences from OpenAlex:
   corpus's own columns have none).
 - **OQL:** a box for an OQL query.
 
-Records show title, authors, year, type, citations and relevance, with
-paging; the Sort menu also offers the corpus's other sortable columns (dates,
+Each work shows its title (linking to the work's JSON), year, authors,
+source, type, citations, relevance and DOI, with paging; changing the Sort or
+Per page menu runs the query again. The top bar shows the corpus's folder
+name (not its path) and the number of works. The Sort menu also offers the corpus's other sortable columns (dates,
 counts, extra columns). Up to three **Group by** menus group by several
 dimensions: grouped results show as bars, each group with its groups of the
 next dimension under it, and clicking a bar narrows the filters to that group
