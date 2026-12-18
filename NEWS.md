@@ -1,3 +1,5 @@
+# openalexAPI (development version)
+
 # openalexAPI 0.1.10
 
 * `group_bys=a,b,c` (as OpenAlex): the works of a query counted by several columns, each on its own, in one request; the answer has one list of groups per column under `group_bys` (`group_by_key`, `groups`), each at most `per_page` long. Works with classic URLs, `oql` and `oqo`; not together with `group_by`, `sample`, `cursor` or `format`. Each column may end in `:include_unknown`.
