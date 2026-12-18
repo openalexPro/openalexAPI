@@ -6,7 +6,9 @@
 #'
 #' * `GET /works?filter=...&sort=...&per_page=...&cursor=...`, also with
 #'   `group_by=` (up to three dimensions, nested as in OpenAlex;
-#'   `:include_unknown` shows works without a value as the group `unknown`)
+#'   `:include_unknown` shows works without a value as the group `unknown`),
+#'   or `group_bys=a,b` (each column counted on its own, as OpenAlex: one
+#'   list of groups per column under `group_bys`)
 #' * `GET /works/{id}` (any ID form, or a DOI)
 #' * `GET /?oql=...` and `GET /?oqo=...`, `POST /` with `oqo` or `oql` and the
 #'   view parameters `select`, `sort`, `per_page`, `page`, `cursor`
@@ -126,7 +128,15 @@ serve_corpus <- function(
 #' View parameters: not part of the query, not sent for translation
 #' @keywords internal
 #' @noRd
-.api_view_params <- c("select", "sort", "per_page", "page", "cursor", "format")
+.api_view_params <- c(
+  "select",
+  "sort",
+  "per_page",
+  "page",
+  "cursor",
+  "format",
+  "group_bys"
+)
 
 #' Never forwarded or used
 #' @keywords internal

@@ -433,3 +433,71 @@ test_that("page links fill the form again", {
   expect_null(ctx$call("OAQ.readLink", ""))
   expect_null(ctx$call("OAQ.readLink", "?mode=builder&oqo=%7Bbroken")$oqo)
 })
+
+test_that("the filter string splits into chips", {
+  ctx <- page_js()
+  expect_equal(
+    unlist(ctx$call(
+      "OAQ.filterTerms",
+      " type:article , ,publication_year:>2000,"
+    )),
+    c("type:article", "publication_year:>2000")
+  )
+  expect_length(ctx$call("OAQ.filterTerms", ""), 0)
+})
+
+test_that("facet ticks add and remove filter values", {
+  ctx <- page_js()
+  f <- "type:article,publication_year:>2000"
+  expect_equal(
+    unlist(ctx$call("OAQ.filterValues", "type:article|book", "type")),
+    c("article", "book")
+  )
+  expect_length(ctx$call("OAQ.filterValues", f, "language"), 0)
+  # a tick adds a value (or), a second tick on it removes it
+  f2 <- ctx$call("OAQ.toggleFilterValue", f, "type", "book")
+  expect_equal(f2, "publication_year:>2000,type:article|book")
+  expect_equal(
+    ctx$call("OAQ.toggleFilterValue", f2, "type", "Article"),
+    "publication_year:>2000,type:book"
+  )
+  expect_equal(
+    ctx$call("OAQ.toggleFilterValue", "type:book", "type", "book"),
+    ""
+  )
+  # `type_x` is another column
+  expect_equal(
+    ctx$call("OAQ.toggleFilterValue", "type_x:1", "type", "a"),
+    "type_x:1,type:a"
+  )
+  # a year range replaces every publication_year term
+  expect_equal(
+    ctx$call(
+      "OAQ.setFilterTerm",
+      "publication_year:>2000,type:article,publication_year:<2010",
+      "publication_year",
+      "2001-2005"
+    ),
+    "type:article,publication_year:2001-2005"
+  )
+  expect_equal(
+    ctx$call("OAQ.setFilterTerm", f, "publication_year", ""),
+    "type:article"
+  )
+})
+
+test_that("facet exports are CSV with quoting", {
+  ctx <- page_js()
+  csv <- ctx$call(
+    "OAQ.toCsv",
+    list(
+      list("key", "key_display_name", "count"),
+      list("https://openalex.org/I1", "Univ, \"Main\"", 3),
+      list("x", "", 1)
+    )
+  )
+  expect_equal(
+    csv,
+    "key,key_display_name,count\r\nhttps://openalex.org/I1,\"Univ, \"\"Main\"\"\",3\r\nx,,1\r\n"
+  )
+})

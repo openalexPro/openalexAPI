@@ -7,102 +7,115 @@
   <link rel="stylesheet" href="/assets/style.css?v={{v}}">
 </head>
 <body>
-  <header>
-    <h1>openalexAPI</h1>
-    <p id="corpus" class="muted">Loading corpus…</p>
+  <header class="top">
+    <div class="topin">
+      <a class="brand" href="/app">
+        <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+          <rect width="24" height="24" rx="6"/>
+          <path d="M6 8h12M6 12h8M6 16h10"/>
+        </svg>
+        openalexAPI
+      </a>
+      <span id="corpus" class="corpus">Loading corpus…</span>
+      <nav class="toplinks" aria-label="Links">
+        <a href="/corpus" target="_blank" rel="noopener" title="What this server holds and answers (JSON)">Corpus info</a>
+        <a href="https://openalexpro.github.io/openalexAPI/" target="_blank" rel="noopener">Docs</a>
+      </nav>
+    </div>
   </header>
 
-  <main>
-    <form id="query" autocomplete="off">
-      <div class="modes" role="group" aria-label="Query syntax">
-        <button type="button" data-mode="classic" aria-pressed="true">Search &amp; filters</button>
-        <button type="button" data-mode="builder" aria-pressed="false">Builder</button>
-        <button type="button" data-mode="oql" aria-pressed="false">OQL</button>
-      </div>
+  <main class="layout">
+    <aside id="facets" aria-label="Facets" hidden></aside>
 
-      <div id="classic" class="panel">
-        <label for="search" id="searchlabel">Search (title and abstract)</label>
-        <div class="row search">
-          <input id="search" type="search" placeholder="coral bleaching, &quot;exact phrase&quot;, a OR b, a NOT b">
-          <span class="check"><input id="exact" type="checkbox"> <label for="exact">exact</label></span>
+    <div class="content">
+      <form id="query" class="card searchcard" autocomplete="off">
+        <div class="modes" role="group" aria-label="Query syntax">
+          <button type="button" data-mode="classic" aria-pressed="true">Search</button>
+          <button type="button" data-mode="builder" aria-pressed="false">Builder</button>
+          <button type="button" data-mode="oql" aria-pressed="false">OQL</button>
         </div>
-        <label>Filters
-          <input id="filter" type="text" placeholder="type:article,publication_year:>2000,authorships.countries:ch">
-        </label>
-        <details>
-          <summary>Supported filters</summary>
-          <p class="muted">Click one to add it. Values as in OpenAlex: <code>a|b</code> for OR, <code>!a</code> for NOT, <code>&gt;</code> / <code>&lt;</code> / <code>2000-2010</code> for ranges.</p>
-          <div id="filters" class="chips"></div>
-        </details>
-      </div>
 
-      <div id="builder" class="panel" hidden>
-        <div id="bgroups" class="editor" aria-label="Query lines"></div>
-        <p class="muted hint">Lines are combined with AND (&amp;); an "either" line holds alternatives (or). Click a field to change its operator or negate it; Enter runs the query.</p>
-        <p id="bpreview" class="muted">OQL: <code></code></p>
-      </div>
+        <div id="classic" class="panel">
+          <label for="search" id="searchlabel" class="sr">Search (title and abstract)</label>
+          <div class="searchbox">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            <input id="search" type="search" placeholder="Search titles and abstracts: coral bleaching, &quot;exact phrase&quot;, a OR b, a NOT b">
+            <span class="check"><input id="exact" type="checkbox"> <label for="exact">exact</label></span>
+          </div>
+          <div class="chiprow">
+            <span id="fchips" class="chips"></span>
+            <button id="addfilter" type="button" class="ghost" title="Add a filter">+ Filter</button>
+            <button id="edittext" type="button" class="link" aria-expanded="false" aria-controls="filterbox">Edit filters as text</button>
+          </div>
+          <div id="filterbox" hidden>
+            <label for="filter" class="sr">Filters</label>
+            <input id="filter" type="text" placeholder="type:article,publication_year:>2000,authorships.countries:ch">
+            <p class="muted hint">As in OpenAlex: filters separated by <code>,</code> (and), <code>a|b</code> for or, <code>!a</code> for not, <code>&gt;</code> / <code>&lt;</code> / <code>2000-2010</code> for ranges.</p>
+          </div>
+        </div>
 
-      <div id="oql" class="panel" hidden>
-        <label>OQL query
+        <div id="builder" class="panel" hidden>
+          <div id="bgroups" class="editor" aria-label="Query lines"></div>
+          <p class="muted hint">Lines are combined with AND (&amp;); an "either" line holds alternatives (or). Click a field to change its operator or negate it; Enter runs the query.</p>
+          <p id="bpreview" class="muted">OQL: <code></code></p>
+        </div>
+
+        <div id="oql" class="panel" hidden>
+          <label for="oqltext" class="sr">OQL query</label>
           <textarea id="oqltext" rows="3" placeholder="works where type is article and year >= 2000"></textarea>
-        </label>
-      </div>
+        </div>
 
-      <div class="row controls">
-        <label>Group by
-          <select id="groupby" class="groupby"><option value="">— none —</option></select>
-        </label>
-        <label>then by
-          <select id="groupby2" class="groupby" disabled><option value="">— none —</option></select>
-        </label>
-        <label>then by
-          <select id="groupby3" class="groupby" disabled><option value="">— none —</option></select>
-        </label>
-        <label>Sort
-          <select id="sort"></select>
-        </label>
-        <label>Per page
-          <select id="perpage">
-            <option>25</option><option>50</option><option>100</option><option>200</option>
-          </select>
-        </label>
-        <button id="run" type="submit" class="primary">Run</button>
-      </div>
-    </form>
+        <div class="controls">
+          <label class="inline">Group by
+            <select id="groupby" class="groupby"><option value="">none</option></select>
+          </label>
+          <label class="inline">then
+            <select id="groupby2" class="groupby" disabled><option value="">none</option></select>
+          </label>
+          <label class="inline">then
+            <select id="groupby3" class="groupby" disabled><option value="">none</option></select>
+          </label>
+          <button id="run" type="submit" class="primary">Search</button>
+        </div>
+      </form>
 
-    <section id="status" aria-live="polite" hidden>
-      <div class="row between">
-        <p><strong id="count"></strong> <span id="time" class="muted"></span></p>
-        <button id="share" type="button" title="Copy this query as a link, OQL, API URL or OQO" aria-haspopup="menu">Share ▾</button>
-      </div>
-      <p id="oqlecho" class="muted" hidden>OQL: <code></code>
-        <button id="editoql" type="button" title="Put this OQL into the OQL box to change it">Edit as OQL</button></p>
-    </section>
+      <p id="error" class="error" role="alert" hidden></p>
 
-    <p id="error" class="error" role="alert" hidden></p>
+      <section id="status" class="card" aria-live="polite" hidden>
+        <div class="rhead">
+          <p><strong id="count"></strong> <span id="range" class="muted"></span> <span id="time" class="muted"></span></p>
+          <div class="rtools">
+            <label class="inline">Sort <select id="sort"></select></label>
+            <label class="inline">Per page
+              <select id="perpage">
+                <option>25</option><option>50</option><option>100</option><option>200</option>
+              </select>
+            </label>
+            <button id="share" type="button" title="Copy this query as a link, OQL, API URL or OQO, or download its works" aria-haspopup="menu">Share ▾</button>
+          </div>
+        </div>
+        <p id="oqlecho" class="muted" hidden>OQL: <code></code>
+          <button id="editoql" type="button" class="link" title="Put this OQL into the OQL box to change it">Edit as OQL</button></p>
 
-    <section id="results" hidden>
-      <div class="scroll">
-        <table>
-          <thead><tr><th>Title</th><th>Year</th><th>Type</th><th class="num">Cited by</th><th class="num" id="relhead">Relevance</th></tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-      <nav class="row pager" aria-label="Pages">
-        <button id="prev" type="button">Previous</button>
-        <span id="pageinfo" class="muted"></span>
-        <button id="next" type="button">Next</button>
-      </nav>
-    </section>
+        <div id="results" hidden>
+          <ol class="works"></ol>
+          <nav class="pager" aria-label="Pages">
+            <button id="prev" type="button">Previous</button>
+            <span id="pageinfo" class="muted"></span>
+            <button id="next" type="button">Next</button>
+          </nav>
+        </div>
 
-    <section id="groups" hidden>
-      <ol class="bars"></ol>
-      <nav class="row pager" aria-label="Pages of groups">
-        <button id="gprev" type="button">Previous</button>
-        <span id="gpageinfo" class="muted"></span>
-        <button id="gnext" type="button">Next</button>
-      </nav>
-    </section>
+        <div id="groups" hidden>
+          <ol class="bars"></ol>
+          <nav class="pager" aria-label="Pages of groups">
+            <button id="gprev" type="button">Previous</button>
+            <span id="gpageinfo" class="muted"></span>
+            <button id="gnext" type="button">Next</button>
+          </nav>
+        </div>
+      </section>
+    </div>
   </main>
 
   <script src="/assets/query.js?v={{v}}"></script>

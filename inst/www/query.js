@@ -4,7 +4,7 @@
 
 var OAQ = (function () {
   var RECORD_FIELDS = ["id", "display_name", "publication_year", "type", "cited_by_count",
-                       "authorships", "doi"];
+                       "authorships", "doi", "primary_location"];
 
   function encode(params) {
     return Object.keys(params).map(function (k) {
@@ -93,6 +93,53 @@ var OAQ = (function () {
     if (f) parts.push(f);
     keys.forEach(function (k, i) { parts.push(cols[i] + ":" + groupFilterValue(k)); });
     return parts.join(",");
+  }
+
+  // The filters of a classic filter string, one `column:value` each (the
+  // page shows them as chips; joined with "," again they are the filter)
+  function filterTerms(filter) {
+    return String(filter || "").split(",").map(function (t) { return t.trim(); })
+      .filter(function (t) { return t; });
+  }
+
+  // The values of `col` in a filter string: its first term, split at "|"
+  function filterValues(filter, col) {
+    var terms = filterTerms(filter);
+    for (var i = 0; i < terms.length; i++) {
+      if (terms[i].indexOf(col + ":") === 0) {
+        return terms[i].slice(col.length + 1).split("|").filter(function (v) { return v; });
+      }
+    }
+    return [];
+  }
+
+  // The filter with `col` set to `value` (every term of `col` replaced; ""
+  // removes them)
+  function setFilterTerm(filter, col, value) {
+    var terms = filterTerms(filter).filter(function (t) { return t.indexOf(col + ":") !== 0; });
+    if (value) terms.push(col + ":" + value);
+    return terms.join(",");
+  }
+
+  // A facet tick: `value` added to or removed from `col`'s values (or)
+  function toggleFilterValue(filter, col, value) {
+    var vals = filterValues(filter, col);
+    var v = String(value);
+    var at = -1;
+    vals.forEach(function (x, i) { if (x.toLowerCase() === v.toLowerCase()) at = i; });
+    if (at >= 0) vals.splice(at, 1); else vals.push(v);
+    return setFilterTerm(filter, col, vals.join("|"));
+  }
+
+  // Rows (arrays) as CSV text: fields with a comma, quote or line break are
+  // quoted, quotes doubled
+  function toCsv(rows) {
+    return rows.map(function (r) {
+      return r.map(function (v) {
+        var t = v == null ? "" : String(v);
+        return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+      }).join(",");
+    }).join("\r\n") + "\r\n";
   }
 
   // Operators the builder offers per filter kind (/corpus `kinds`)
@@ -240,5 +287,6 @@ var OAQ = (function () {
   }
 
   return { buildUrl: buildUrl, kindOps: kindOps, pageLink: pageLink, readLink: readLink, oqoToBuilder: oqoToBuilder, parseClassic: parseClassic, builderLeaf: builderLeaf, builderOqo: builderOqo, groupFilterValue: groupFilterValue, isGrouped: isGrouped,
-           parseBody: parseBody, groupByValue: groupByValue, narrowFilter: narrowFilter };
+           parseBody: parseBody, groupByValue: groupByValue, narrowFilter: narrowFilter, filterTerms: filterTerms,
+           filterValues: filterValues, setFilterTerm: setFilterTerm, toggleFilterValue: toggleFilterValue, toCsv: toCsv };
 })();

@@ -56,7 +56,9 @@ and the download functions of openalexPro work against it unchanged:
 \itemize{
 \item \code{GET /works?filter=...&sort=...&per_page=...&cursor=...}, also with
 \verb{group_by=} (up to three dimensions, nested as in OpenAlex;
-\verb{:include_unknown} shows works without a value as the group \code{unknown})
+\verb{:include_unknown} shows works without a value as the group \code{unknown}),
+or \verb{group_bys=a,b} (each column counted on its own, as OpenAlex: one
+list of groups per column under \code{group_bys})
 \item \code{GET /works/{id}} (any ID form, or a DOI)
 \item \code{GET /?oql=...} and \code{GET /?oqo=...}, \verb{POST /} with \code{oqo} or \code{oql} and the
 view parameters \code{select}, \code{sort}, \code{per_page}, \code{page}, \code{cursor}
