@@ -1,5 +1,9 @@
 # openalexAPI (development version)
 
+* `group_bys=a,b,c` (as OpenAlex): the works of a query counted by several columns, each on its own, in one request; the answer has one list of groups per column under `group_bys` (`group_by_key`, `groups`), each at most `per_page` long. Works with classic URLs, `oql` and `oqo`; not together with `group_by`, `sample`, `cursor` or `format`. Each column may end in `:include_unknown`.
+
+* The web page has **facets** on the left, as OpenAlex: year (bars and a range), open access, type, topic, institution and source by default; **Edit facets** adds any column the corpus can group by or hides one (remembered by the browser). A tick filters on a value, several ticks in one facet are alternatives (or); a facet with ticks is counted without its own filter, so its other values can still be ticked. Ticks work in the Search and Builder modes; in OQL mode the query moves to the builder. Filter chips show the facets' names for IDs (an institution's name, not its URL).
+
 * The web page has a new look: a top bar with the corpus's name (its folder name; the page no longer shows the corpus's path) and the number of works, a search box with the filters as chips (**+ Filter** adds one, × removes one, the filter text is one click away), and the works as a list (title, year, authors, source, type, citations, relevance, DOI) under a header with the count, Sort, Per page and Share. Changing Sort or Per page runs the query again. The page asks for `primary_location` too, for the source's name.
 
 # openalexAPI 0.1.9

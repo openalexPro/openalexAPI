@@ -47,6 +47,9 @@
   if (!is.null(view$sort)) {
     oqo$sort_by <- .api_parse_sort(view$sort) # a sibling `sort` wins
   }
+  if (!is.null(view$group_bys)) {
+    return(.api_execute_group_bys(ctx, oqo, view, t0))
+  }
   sql <- oqo_to_sql(oqo, con, ctx$columns)
   drop_temp <- .api_run_prelude(con, sql) # search terms, computed once
   on.exit(drop_temp(), add = TRUE)
@@ -251,7 +254,7 @@
 #' default.
 #' @keywords internal
 #' @noRd
-.api_execute_groups <- function(ctx, oqo, sql, view, oql, t0) {
+.api_execute_groups <- function(ctx, oqo, sql, view, oql, t0, parts = FALSE) {
   con <- ctx$con
   dims <- list()
   d <- sql$group
@@ -372,12 +375,83 @@
     )
   }
   rows$g <- NULL
+  groups <- if (nrow(rows)) .api_json(rows, na = "null") else "[]"
+  if (parts) {
+    return(list(count = count, groups = groups))
+  }
+  paste0('{"meta":', .api_json(meta), ',"group_by":', groups, '}')
+}
+
+#' `group_bys`: several groupings of the same works, each on its own
+#'
+#' As OpenAlex (`/works?group_bys=publication_year,type`): one list of groups
+#' per column under `group_bys` (`group_by_key`, `groups`), each at most
+#' `per_page` long (default 200), `group_by` empty, no `results`;
+#' `meta.count` is the number of matching works. A column may end in
+#' `:include_unknown`. The search terms are computed once for all columns.
+#' The web page's facets come from this.
+#' @keywords internal
+#' @noRd
+.api_execute_group_bys <- function(ctx, oqo, view, t0) {
+  if (!is.null(oqo$group_by)) {
+    .api_abort("Use either `group_by` or `group_bys`, not both.")
+  }
+  if (!is.null(oqo$sample) || !is.null(view$format) || !is.null(view$cursor)) {
+    .api_abort(
+      "`group_bys` cannot be combined with `sample`, `format` or `cursor`."
+    )
+  }
+  keys <- trimws(strsplit(view$group_bys, ",", fixed = TRUE)[[1]])
+  keys <- unique(keys[nzchar(keys)])
+  if (!length(keys)) {
+    .api_abort("`group_bys` names no column.")
+  }
+  if (length(keys) > 20L) {
+    .api_abort("`group_bys` takes at most 20 columns.")
+  }
+  view$page <- NULL # each list starts at its first group
+  sqls <- lapply(keys, function(k) {
+    o <- oqo
+    o$group_by <- list(list(column_id = sub(":include_unknown$", "", k)))
+    oqo_to_sql(o, ctx$con, ctx$columns)
+  })
+  # the filter compiles alike for every column: its search terms run once
+  drop_temp <- .api_run_prelude(ctx$con, sqls[[1]])
+  on.exit(drop_temp(), add = TRUE)
+  count <- NULL
+  lists <- vapply(
+    seq_along(keys),
+    function(i) {
+      v <- view
+      v$include_unknown <- if (grepl(":include_unknown$", keys[[i]])) TRUE
+      r <- .api_execute_groups(ctx, oqo, sqls[[i]], v, NULL, t0, parts = TRUE)
+      count <<- r$count
+      paste0(
+        '{"group_by_key":',
+        .api_json(sub(":include_unknown$", "", keys[[i]])),
+        ',"groups":',
+        r$groups,
+        '}'
+      )
+    },
+    ""
+  )
+  meta <- list(
+    count = count,
+    db_response_time_ms = round(
+      as.numeric(Sys.time() - t0, units = "secs") * 1000
+    ),
+    page = 1L,
+    per_page = .api_int(view$per_page, "per_page", 200L, max = 200L),
+    groups_count = NULL,
+    x_query = list(oql = NULL, oqo = oqo)
+  )
   paste0(
     '{"meta":',
     .api_json(meta),
-    ',"group_by":',
-    if (nrow(rows)) .api_json(rows, na = "null") else "[]",
-    '}'
+    ',"group_by":[],"group_bys":[',
+    paste(lists, collapse = ","),
+    ']}'
   )
 }
 

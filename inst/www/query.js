@@ -102,6 +102,35 @@ var OAQ = (function () {
       .filter(function (t) { return t; });
   }
 
+  // The values of `col` in a filter string: its first term, split at "|"
+  function filterValues(filter, col) {
+    var terms = filterTerms(filter);
+    for (var i = 0; i < terms.length; i++) {
+      if (terms[i].indexOf(col + ":") === 0) {
+        return terms[i].slice(col.length + 1).split("|").filter(function (v) { return v; });
+      }
+    }
+    return [];
+  }
+
+  // The filter with `col` set to `value` (every term of `col` replaced; ""
+  // removes them)
+  function setFilterTerm(filter, col, value) {
+    var terms = filterTerms(filter).filter(function (t) { return t.indexOf(col + ":") !== 0; });
+    if (value) terms.push(col + ":" + value);
+    return terms.join(",");
+  }
+
+  // A facet tick: `value` added to or removed from `col`'s values (or)
+  function toggleFilterValue(filter, col, value) {
+    var vals = filterValues(filter, col);
+    var v = String(value);
+    var at = -1;
+    vals.forEach(function (x, i) { if (x.toLowerCase() === v.toLowerCase()) at = i; });
+    if (at >= 0) vals.splice(at, 1); else vals.push(v);
+    return setFilterTerm(filter, col, vals.join("|"));
+  }
+
   // Operators the builder offers per filter kind (/corpus `kinds`)
   var OPS = {
     number: [["is", "="], [">", ">"], [">=", "≥"], ["<", "<"], ["<=", "≤"]],
@@ -247,5 +276,6 @@ var OAQ = (function () {
   }
 
   return { buildUrl: buildUrl, kindOps: kindOps, pageLink: pageLink, readLink: readLink, oqoToBuilder: oqoToBuilder, parseClassic: parseClassic, builderLeaf: builderLeaf, builderOqo: builderOqo, groupFilterValue: groupFilterValue, isGrouped: isGrouped,
-           parseBody: parseBody, groupByValue: groupByValue, narrowFilter: narrowFilter, filterTerms: filterTerms };
+           parseBody: parseBody, groupByValue: groupByValue, narrowFilter: narrowFilter, filterTerms: filterTerms,
+           filterValues: filterValues, setFilterTerm: setFilterTerm, toggleFilterValue: toggleFilterValue };
 })();

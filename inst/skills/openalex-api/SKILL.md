@@ -71,6 +71,7 @@ Build ahead of time for large corpora.
 http://127.0.0.1:8000/                     web page (/app)
 /works?filter=type:article,publication_year:>2015&search=coral bleaching
 /works?filter=type:article&group_by=authorships.countries
+/works?filter=type:article&group_bys=publication_year,type   each column on its own
 /works/W2741809807                         any ID form or a DOI
 /?oql=works where type is article and year >= 2015
 POST /  with {"oqo": ..., "per_page": 10, "select": "id,display_name"}
