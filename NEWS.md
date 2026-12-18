@@ -1,3 +1,5 @@
+# openalexAPI (development version)
+
 # openalexAPI 0.1.9
 
 * `group_by` takes up to three dimensions (`group_by=type,publication_year`, OQL `group by type, year`), with OpenAlex's rules (from its source, `core/group_by/buckets.py`): each group holds the groups of the next dimension under `groups`, `per_page` and `sort` apply at every level, and cursor paging, true/false columns and the topic hierarchy are refused.
