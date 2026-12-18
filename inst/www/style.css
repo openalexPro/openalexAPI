@@ -193,9 +193,27 @@ label.inline select { width: auto; max-width: 15rem; padding: 4px 6px; font-size
 .fhead { display: flex; justify-content: space-between; align-items: center; padding: 2px 2px 0; }
 .fnote { margin: 0; padding: 4px 2px; font-size: 0.85rem; }
 .facet { padding: 10px 14px 12px; }
-.ftitle { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 0.92rem; margin-bottom: 6px; }
-.ftitle .x { border: 0; background: none; color: var(--muted); padding: 0 4px; visibility: hidden; }
+.ftitle { display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 0.92rem; margin-bottom: 6px; }
+.ftitle .fhd { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.handle { color: var(--muted); cursor: grab; font-weight: 400; margin-left: -6px; padding: 0 2px; opacity: 0.6; user-select: none; }
+.facet:hover .handle { opacity: 1; }
+.ftitle .x, .ftitle .fmenu { border: 0; background: none; color: var(--muted); padding: 0 5px; line-height: 1.3; }
+.ftitle .fmenu { font-size: 1rem; }
+.ftitle .x { visibility: hidden; }
 .facet:hover .ftitle .x, .ftitle .x:focus { visibility: visible; }
+.ftitle .x:hover, .ftitle .fmenu:hover { color: var(--text); }
+.facet.dragging { opacity: 0.45; }
+.facet.dropbefore { box-shadow: 0 -3px 0 0 var(--accent); }
+.facet.dropafter { box-shadow: 0 3px 0 0 var(--accent); }
+.fbars { list-style: none; margin: 0; padding: 0; }
+.fbars.open { max-height: 360px; overflow-y: auto; }
+.fbars li { display: grid; grid-template-columns: minmax(0, 46%) 1fr; gap: 8px; align-items: center; padding: 2px 0; font-size: 0.84rem; }
+.fbars .flabel { border: 0; background: none; padding: 0; text-align: left; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: inherit; }
+.fbars .flabel:hover { color: var(--link); text-decoration: underline; }
+.fbars li.on .flabel { color: var(--link); font-weight: 600; }
+.ftrack { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.fb { height: 10px; background: var(--bar); border-radius: 2px; min-width: 2px; }
+.fbars li.on .fb { background: var(--accent); }
 .flist { list-style: none; margin: 0; padding: 0; }
 .flist.open { max-height: 360px; overflow-y: auto; }
 .flist li { position: relative; display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 0.86rem; }

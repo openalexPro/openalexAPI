@@ -513,17 +513,32 @@ const FACETS_DEFAULT = ["publication_year", "open_access.is_oa", "type", "primar
 const FACET_SHOW = 5; // items before "More…"
 state.names = {}; // filter value -> display name, from the facets
 state.facetSeq = 0;
+state.facetViews = {}; // column -> "table" | "chart"
+state.facetData = {}; // column -> [groups, total, form], to redraw one facet
+
+const isNum = (col) => state.kinds[col] === "number";
+const facetView = (col) => state.facetViews[col] || (col === "publication_year" ? "chart" : "table");
+const facetLabel = (col) => FACET_LABELS[col] || col;
 
 function initFacets() {
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem("oaapi.facets")); } catch { /* none */ }
+  const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const saved = read("oaapi.facets");
   state.facets = (Array.isArray(saved) ? saved : FACETS_DEFAULT).filter((c) => state.groupable.includes(c));
+  state.facetViews = read("oaapi.facetViews") || {};
   drawFacetFrame();
   loadFacets(form()); // all works, until a query runs
 }
 
+// Which facets, in which order, and how each is shown: kept by the browser
+function storeFacets() {
+  try {
+    localStorage.setItem("oaapi.facets", JSON.stringify(state.facets));
+    localStorage.setItem("oaapi.facetViews", JSON.stringify(state.facetViews));
+  } catch { /* private mode */ }
+}
+
 function saveFacets() {
-  try { localStorage.setItem("oaapi.facets", JSON.stringify(state.facets)); } catch { /* private mode */ }
+  storeFacets();
   drawFacetFrame();
   if (state.lastForm) loadFacets(state.lastForm);
 }
@@ -570,6 +585,7 @@ async function loadFacets(f) {
   for (const data of answers) {
     for (const g of data.group_bys || []) got[g.group_by_key] = [g.groups || [], data.meta?.count ?? 0];
   }
+  for (const c of Object.keys(got)) state.facetData[c] = [...got[c], f];
   $("flist").replaceChildren(...state.facets.filter((c) => got[c]).map((c) => facetCard(c, ...got[c], f)));
 }
 
@@ -599,28 +615,119 @@ function ticked(col, f) {
   return f.mode === "classic" ? OAQ.filterValues(f.filter, col) : [];
 }
 
+function cardOf(col) { return [...$("flist").children].find((c) => c.dataset.col === col); }
+
+// A facet to position `to` of the list (the others keep their order)
+function moveFacet(col, to) {
+  const list = state.facets.filter((c) => c !== col);
+  list.splice(Math.max(0, Math.min(to, list.length)), 0, col);
+  state.facets = list;
+  storeFacets();
+  for (const c of state.facets) { const card = cardOf(c); if (card) $("flist").append(card); }
+  cardOf(col)?.querySelector(".fmenu")?.focus();
+}
+
+function redrawFacet(col) {
+  const card = cardOf(col);
+  if (card && state.facetData[col]) card.replaceWith(facetCard(col, ...state.facetData[col]));
+}
+
+// A facet: handle (drag to move), title, ⋮ (table or histogram, move, hide), ×
 function facetCard(col, groups, total, f) {
-  const x = el("button", { type: "button", class: "x", title: "Hide this facet", "aria-label": "Hide " + col, text: "×" });
+  const at = state.facets.indexOf(col);
+  const chart = facetView(col) === "chart";
+  const menu = el("button", { type: "button", class: "fmenu", title: "Facet options", "aria-haspopup": "menu",
+                              "aria-label": "Options for " + facetLabel(col), text: "⋮" });
+  menu.addEventListener("click", () => popMenu(menu, [
+    { label: chart ? "Show as table" : "Show as histogram", act: () => {
+      state.facetViews[col] = chart ? "table" : "chart";
+      storeFacets();
+      redrawFacet(col);
+      cardOf(col)?.querySelector(".fmenu")?.focus();
+    } },
+    { sep: true },
+    ...(at > 0 ? [{ label: "Move up", act: () => moveFacet(col, at - 1) }] : []),
+    ...(at < state.facets.length - 1 ? [{ label: "Move down", act: () => moveFacet(col, at + 1) }] : []),
+    { label: "Hide", act: () => { state.facets = state.facets.filter((c) => c !== col); saveFacets(); } },
+  ]));
+  const x = el("button", { type: "button", class: "x", title: "Hide this facet", "aria-label": "Hide " + facetLabel(col), text: "×" });
   x.addEventListener("click", () => { state.facets = state.facets.filter((c) => c !== col); saveFacets(); });
-  const card = el("section", { class: "facet card" },
-    el("div", { class: "ftitle" }, el("span", { text: FACET_LABELS[col] || col, title: col }), x));
+  const handle = el("span", { class: "handle", title: "Drag to move", "aria-hidden": "true", text: "⠿" });
+  const card = el("section", { class: "facet card", "aria-label": facetLabel(col) },
+    el("div", { class: "ftitle" }, handle, el("span", { class: "fhd", text: facetLabel(col), title: col }), menu, x));
+  card.dataset.col = col;
+  dragging(card, handle, col);
   groups = groups.filter((g) => g.key !== "unknown");
   if (!groups.length) {
     card.append(el("p", { class: "muted fnote", text: "No values." }));
     return card;
   }
   for (const g of groups) state.names[OAQ.groupFilterValue(g.key)] = g.key_display_name ?? g.key;
-  card.append(col === "publication_year" ? yearFacet(groups, f) : listFacet(col, groups, total, f));
+  card.append(!chart ? listFacet(col, groups, total, f) : isNum(col) ? numberChart(col, groups, f) : barChart(col, groups, f));
   return card;
 }
 
+// Drag a facet by its handle onto another: it goes above or below that one
+function dragging(card, handle, col) {
+  handle.addEventListener("mousedown", () => { card.draggable = true; });
+  card.addEventListener("dragstart", (e) => {
+    state.dragCol = col;
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", col);
+    card.classList.add("dragging");
+  });
+  const clear = () => card.classList.remove("dropbefore", "dropafter");
+  card.addEventListener("dragend", () => {
+    card.draggable = false;
+    card.classList.remove("dragging");
+    state.dragCol = null;
+  });
+  card.addEventListener("dragover", (e) => {
+    if (!state.dragCol || state.dragCol === col) return;
+    e.preventDefault();
+    const r = card.getBoundingClientRect();
+    const after = e.clientY > r.top + r.height / 2;
+    card.classList.toggle("dropafter", after);
+    card.classList.toggle("dropbefore", !after);
+  });
+  card.addEventListener("dragleave", clear);
+  card.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const after = card.classList.contains("dropafter");
+    clear();
+    const from = state.dragCol;
+    if (!from || from === col) return;
+    const rest = state.facets.filter((c) => c !== from);
+    moveFacet(from, rest.indexOf(col) + (after ? 1 : 0));
+  });
+}
+
+// The first FACET_SHOW items, and "More (n)" for the rest
+function withMore(list, items) {
+  list.replaceChildren(...items.slice(0, FACET_SHOW));
+  if (items.length <= FACET_SHOW) return list;
+  const more = el("button", { type: "button", class: "link fmore", text: `More (${items.length})` });
+  more.addEventListener("click", () => {
+    const open = list.classList.toggle("open");
+    list.replaceChildren(...items.slice(0, open ? items.length : FACET_SHOW));
+    more.textContent = open ? "Less" : `More (${items.length})`;
+  });
+  return el("div", {}, list, more);
+}
+
+function valueName(col, g) {
+  return state.kinds[col] === "boolean" ? (g.key === "true" ? "Yes" : "No") : String(g.key_display_name ?? g.key);
+}
+
+// Table: a tick list with counts (numbers in order, highest first)
 function listFacet(col, groups, total, f) {
   const on = ticked(col, f).map((v) => v.toLowerCase());
+  if (isNum(col)) groups = [...groups].sort((a, b) => Number(b.key) - Number(a.key));
   const max = Math.max(...groups.map((g) => g.count), 1);
   const bool = state.kinds[col] === "boolean";
   const items = groups.map((g) => {
     const v = OAQ.groupFilterValue(g.key);
-    const name = bool ? (g.key === "true" ? "Yes" : "No") : String(g.key_display_name ?? g.key);
+    const name = valueName(col, g);
     const box = el("input", { type: "checkbox", "aria-label": name });
     box.checked = on.includes(v.toLowerCase());
     box.addEventListener("change", () => tick(col, v));
@@ -630,48 +737,63 @@ function listFacet(col, groups, total, f) {
     return el("li", {}, el("label", {}, box, el("span", { class: "fname", text: name, title: name })),
       el("span", { class: "fn", text: g.count.toLocaleString() + pct }), bar);
   });
-  const ul = el("ul", { class: "flist" }, ...items.slice(0, FACET_SHOW));
-  if (items.length <= FACET_SHOW) return ul;
-  const more = el("button", { type: "button", class: "link fmore", text: `More (${items.length})` });
-  more.addEventListener("click", () => {
-    const open = ul.classList.toggle("open");
-    ul.replaceChildren(...items.slice(0, open ? items.length : FACET_SHOW));
-    more.textContent = open ? "Less" : `More (${items.length})`;
-  });
-  return el("div", {}, ul, more);
+  return withMore(el("ul", { class: "flist" }), items);
 }
 
-// Years: bars in time order (a click filters on the year) and a range
-function yearFacet(groups, f) {
+// Histogram of a text, ID or true/false column: a bar per value, largest
+// first; a click on a value ticks it
+function barChart(col, groups, f) {
+  const on = ticked(col, f).map((v) => v.toLowerCase());
+  const max = Math.max(...groups.map((g) => g.count), 1);
+  const items = groups.map((g) => {
+    const v = OAQ.groupFilterValue(g.key);
+    const name = valueName(col, g);
+    const sel = on.includes(v.toLowerCase());
+    const label = el("button", { type: "button", class: "flabel", title: name, "aria-pressed": String(sel), text: name });
+    label.addEventListener("click", () => tick(col, v));
+    const bar = el("span", { class: "fb" });
+    bar.style.width = (100 * g.count / max) + "%";
+    return el("li", { class: sel ? "on" : "" }, label,
+      el("span", { class: "ftrack" }, bar, el("span", { class: "fn", text: g.count.toLocaleString() })));
+  });
+  return withMore(el("ul", { class: "fbars" }), items);
+}
+
+// Histogram of a number column (years, counts): bars in order (a click
+// filters on the value) and a from–to range
+// ponytail: at most 200 values (per_page), the most frequent ones
+function numberChart(col, groups, f) {
   const ys = groups.map((g) => ({ y: Number(g.key), n: g.count })).filter((g) => !isNaN(g.y)).sort((a, b) => a.y - b.y);
+  if (!ys.length) return el("p", { class: "muted fnote", text: "No values." });
   const max = Math.max(...ys.map((g) => g.n), 1);
-  const hist = el("div", { class: "hist", role: "group", "aria-label": "Works per year" }, ...ys.map((g) => {
+  const hist = el("div", { class: "hist", role: "group", "aria-label": facetLabel(col) + ": works per value" }, ...ys.map((g) => {
     const b = el("button", { type: "button", title: `${g.y}: ${g.n.toLocaleString()} works`, "aria-label": `${g.y}: ${g.n} works` });
     b.style.height = Math.max(4, 100 * g.n / max) + "%";
-    b.addEventListener("click", () => setYears(String(g.y)));
+    b.addEventListener("click", () => setRange(col, String(g.y)));
     return b;
   }));
-  const cur = f.mode === "classic" ? (OAQ.filterValues(f.filter, "publication_year")[0] || "") : "";
-  const m = /^(\d{4})-(\d{4})$/.exec(cur);
+  const cur = f.mode === "classic" ? (OAQ.filterValues(f.filter, col)[0] || "") : "";
+  const m = /^(\d+)-(\d+)$/.exec(cur);
+  const one = /^\d+$/.test(cur) ? cur : null;
   const lo = ys[0].y;
   const hi = ys[ys.length - 1].y;
-  const from = el("input", { type: "number", "aria-label": "From year", min: lo, max: hi, value: m ? m[1] : /^\d{4}$/.test(cur) ? cur : lo });
-  const to = el("input", { type: "number", "aria-label": "To year", min: lo, max: hi, value: m ? m[2] : /^\d{4}$/.test(cur) ? cur : hi });
+  const from = el("input", { type: "number", "aria-label": "From", min: lo, max: hi, value: m ? m[1] : one ?? lo });
+  const to = el("input", { type: "number", "aria-label": "To", min: lo, max: hi, value: m ? m[2] : one ?? hi });
   const go = el("button", { type: "button", text: "Apply" });
-  go.addEventListener("click", () => setYears(from.value === to.value ? from.value : `${from.value}-${to.value}`));
+  go.addEventListener("click", () => setRange(col, from.value === to.value ? from.value : `${from.value}-${to.value}`));
   const range = el("div", { class: "yrange" }, from, el("span", { class: "muted", text: "–" }), to, go);
   if (cur) {
-    const clear = el("button", { type: "button", class: "link", text: "All years" });
-    clear.addEventListener("click", () => setYears(""));
+    const clear = el("button", { type: "button", class: "link", text: col === "publication_year" ? "All years" : "All" });
+    clear.addEventListener("click", () => setRange(col, ""));
     range.append(clear);
   }
   return el("div", {}, hist, el("div", { class: "hlabels muted" }, el("span", { text: lo }), el("span", { text: hi })), range);
 }
 
-// A tick or a year range changes the query (in the builder, its lines; in
-// OQL mode, the query moves to the builder first) and runs it
+// A tick or a range changes the query (in the builder, its lines; in OQL
+// mode, the query moves to the builder first) and runs it
 async function tick(col, value) { await changeQuery(col, (f) => OAQ.toggleFilterValue(f, col, value), "toggle", value); }
-async function setYears(v) { await changeQuery("publication_year", (f) => OAQ.setFilterTerm(f, "publication_year", v), "set", v); }
+async function setRange(col, v) { await changeQuery(col, (f) => OAQ.setFilterTerm(f, col, v), "set", v); }
 
 async function changeQuery(col, classic, how, value) {
   if (state.mode === "oql") {
@@ -681,9 +803,9 @@ async function changeQuery(col, classic, how, value) {
   if (state.mode === "classic") {
     setFilter(classic($("filter").value));
   } else if (how === "set") {
-    // a year range: one line, publication_year = y or a range as two lines
+    // a range: one line for a value, two (>=, <=) for a range
     state.groups = state.groups.filter((g) => !g.rows.every((r) => r.field === col));
-    const m = /^(\d{4})-(\d{4})$/.exec(value);
+    const m = /^(\d+)-(\d+)$/.exec(value);
     if (m) {
       state.groups.push({ join: "and", rows: [newRow(col, ">=", m[1])] }, { join: "and", rows: [newRow(col, "<=", m[2])] });
     } else if (value) {
