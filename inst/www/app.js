@@ -103,6 +103,7 @@ async function run(resetPage = true) {
     // the address bar holds the query: reload, bookmark or share it
     history.replaceState(null, "", location.pathname + OAQ.pageLink(f));
     render(data);
+    loadFacets(f);
   } catch (e) {
     if (seq === state.seq) showError("Request failed: " + e.message);
   } finally {
@@ -488,10 +489,400 @@ async function loadCorpus() {
     for (const id of GROUP_IDS) {
       for (const g of c.group_by || []) $(id).append(el("option", { value: g, text: g }));
     }
+    state.groupable = c.group_by || [];
+    initFacets();
     syncGroupMenus();
   } catch (e) {
     $("corpus").textContent = "Could not read /corpus: " + e.message;
   }
+}
+
+// --- facets ----------------------------------------------------------------
+
+// Facets: the works of the query counted by a few columns (one request with
+// `group_bys`), shown on the left; a tick filters on a value, several ticks
+// in one facet are alternatives (or). Which facets: localStorage.
+const FACET_LABELS = {
+  publication_year: "Year", type: "Type", "open_access.is_oa": "Open access",
+  "primary_topic.id": "Topic", "authorships.institutions.lineage": "Institution",
+  "primary_location.source.id": "Source", language: "Language", "authorships.countries": "Country",
+  "authorships.author.id": "Author", "open_access.oa_status": "OA status",
+};
+const FACETS_DEFAULT = ["publication_year", "open_access.is_oa", "type", "primary_topic.id",
+                        "authorships.institutions.lineage", "primary_location.source.id"];
+const FACET_SHOW = 5; // items before "More…"
+state.names = {}; // filter value -> display name, from the facets
+state.facetSeq = 0;
+state.facetViews = {}; // column -> "table" | "chart"
+state.facetData = {}; // column -> [groups, total, form], to redraw one facet
+
+const isNum = (col) => state.kinds[col] === "number";
+const facetView = (col) => state.facetViews[col] || (col === "publication_year" ? "chart" : "table");
+const facetLabel = (col) => FACET_LABELS[col] || col;
+
+function initFacets() {
+  const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const saved = read("oaapi.facets");
+  state.facets = (Array.isArray(saved) ? saved : FACETS_DEFAULT).filter((c) => state.groupable.includes(c));
+  state.facetViews = read("oaapi.facetViews") || {};
+  drawFacetFrame();
+  loadFacets(form()); // all works, until a query runs
+}
+
+// Which facets, in which order, and how each is shown: kept by the browser
+function storeFacets() {
+  try {
+    localStorage.setItem("oaapi.facets", JSON.stringify(state.facets));
+    localStorage.setItem("oaapi.facetViews", JSON.stringify(state.facetViews));
+  } catch { /* private mode */ }
+}
+
+function saveFacets() {
+  storeFacets();
+  drawFacetFrame();
+  if (state.lastForm) loadFacets(state.lastForm);
+}
+
+// The column's header and the "Edit facets" menu; the facets fill in later
+function drawFacetFrame() {
+  const aside = $("facets");
+  const edit = el("button", { type: "button", class: "link", text: "Edit facets", "aria-haspopup": "menu" });
+  edit.addEventListener("click", () => popMenu(edit, [
+    ...state.groupable.map((c) => ({
+      label: (FACET_LABELS[c] ? FACET_LABELS[c] + " · " : "") + c,
+      note: state.facets.includes(c) ? "shown (click to hide)" : null,
+      act: () => {
+        state.facets = state.facets.includes(c) ? state.facets.filter((x) => x !== c) : [...state.facets, c];
+        saveFacets();
+      },
+    })),
+    { sep: true },
+    { label: "Default facets", act: () => { state.facets = FACETS_DEFAULT.filter((c) => state.groupable.includes(c)); saveFacets(); } },
+  ], true));
+  aside.replaceChildren(el("div", { class: "fhead" }, el("strong", { text: "Facets" }), edit),
+    el("div", { id: "flist" }, state.facets.length ? null : el("p", { class: "muted fnote", text: "No facets: add some with Edit facets." })));
+  aside.hidden = false;
+  document.querySelector(".layout").classList.add("withfacets");
+}
+
+async function loadFacets(f) {
+  if (!state.facets?.length) return;
+  const seq = ++state.facetSeq;
+  // A facet with ticks is counted without its own filter, so its other
+  // values stay there to tick as alternatives; the others in one request
+  const on = state.facets.filter((c) => ticked(c, f).length);
+  const off = state.facets.filter((c) => !on.includes(c));
+  const asks = [...(off.length ? [[f, off]] : []), ...on.map((c) => [withoutFacet(f, c), [c]])];
+  let answers;
+  try {
+    answers = await Promise.all(asks.map(async ([q, cols]) => [q, await facetCounts(q, cols)]));
+  } catch (e) {
+    if (seq === state.facetSeq) $("flist").replaceChildren(el("p", { class: "muted fnote", text: "Facets unavailable: " + e.message }));
+    return;
+  }
+  if (seq !== state.facetSeq) return;
+  const got = {};
+  // per facet: its groups, its number of works, the page's query and the
+  // query it was counted for (without its own filter when it has ticks)
+  for (const [q, data] of answers) {
+    for (const g of data.group_bys || []) got[g.group_by_key] = [g.groups || [], data.meta?.count ?? 0, f, q];
+  }
+  Object.assign(state.facetData, got);
+  $("flist").replaceChildren(...state.facets.filter((c) => got[c]).map((c) => facetCard(c, ...got[c])));
+}
+
+// One `group_bys` request: the query's works, without its grouping or sort
+// (groups sort by count)
+async function facetCounts(f, cols) {
+  const base = OAQ.buildUrl({ ...f, groupBy: "", sort: "" });
+  const url = base + (base.includes("?") ? "&" : "?") + "group_bys=" +
+    encodeURIComponent(cols.join(",")) + "&per_page=200";
+  const resp = await fetch(url, { headers: { Accept: "application/json" } });
+  const data = OAQ.parseBody(await resp.text(), resp.status);
+  if (!resp.ok) throw new Error(errorText(data, resp.status));
+  return data;
+}
+
+// The query without the filters of one facet's column
+function withoutFacet(f, col) {
+  if (f.mode === "builder") return { ...f, groups: f.groups.filter((g) => !g.rows.every((r) => r.field === col)) };
+  return { ...f, filter: OAQ.setFilterTerm(f.filter, col, "") };
+}
+
+// The values of a facet the query is filtered on
+function ticked(col, f) {
+  if (f.mode === "builder") {
+    return (f.groups || []).flatMap((g) => g.rows).filter((r) => r.field === col && !r.not).map((r) => String(r.value));
+  }
+  return f.mode === "classic" ? OAQ.filterValues(f.filter, col) : [];
+}
+
+function cardOf(col) { return [...$("flist").children].find((c) => c.dataset.col === col); }
+
+// A facet to position `to` of the list (the others keep their order)
+function moveFacet(col, to) {
+  const list = state.facets.filter((c) => c !== col);
+  list.splice(Math.max(0, Math.min(to, list.length)), 0, col);
+  state.facets = list;
+  storeFacets();
+  for (const c of state.facets) { const card = cardOf(c); if (card) $("flist").append(card); }
+  cardOf(col)?.querySelector(".fmenu")?.focus();
+}
+
+function redrawFacet(col) {
+  const card = cardOf(col);
+  if (card && state.facetData[col]) card.replaceWith(facetCard(col, ...state.facetData[col]));
+}
+
+// A facet: handle (drag to move), title, ⋮ (table or histogram, move, hide), ×
+function facetCard(col, groups, total, f, q) {
+  const at = state.facets.indexOf(col);
+  const chart = facetView(col) === "chart";
+  const menu = el("button", { type: "button", class: "fmenu", title: "Facet options", "aria-haspopup": "menu",
+                              "aria-label": "Options for " + facetLabel(col), text: "⋮" });
+  menu.addEventListener("click", () => popMenu(menu, [
+    { label: chart ? "Show as table" : "Show as histogram", act: () => {
+      state.facetViews[col] = chart ? "table" : "chart";
+      storeFacets();
+      redrawFacet(col);
+      cardOf(col)?.querySelector(".fmenu")?.focus();
+    } },
+    { sep: true },
+    { label: "Export", note: "the values and counts, as CSV", act: () => exportFacet(col, groups) },
+    { label: "View in API", note: "this facet's request (JSON), in a new tab", act: () => window.open(facetApiUrl(col, q), "_blank", "noopener") },
+    { label: "Copy OQL", note: "this facet's query, as OQL", act: () => copyFacetOql(col, q, menu) },
+    { sep: true },
+    ...(at > 0 ? [{ label: "Move up", act: () => moveFacet(col, at - 1) }] : []),
+    ...(at < state.facets.length - 1 ? [{ label: "Move down", act: () => moveFacet(col, at + 1) }] : []),
+    { label: "Hide", act: () => { state.facets = state.facets.filter((c) => c !== col); saveFacets(); } },
+  ]));
+  const x = el("button", { type: "button", class: "x", title: "Hide this facet", "aria-label": "Hide " + facetLabel(col), text: "×" });
+  x.addEventListener("click", () => { state.facets = state.facets.filter((c) => c !== col); saveFacets(); });
+  const handle = el("span", { class: "handle", title: "Drag to move", "aria-hidden": "true", text: "⠿" });
+  const card = el("section", { class: "facet card", "aria-label": facetLabel(col) },
+    el("div", { class: "ftitle" }, handle, el("span", { class: "fhd", text: facetLabel(col), title: col }), menu, x));
+  card.dataset.col = col;
+  dragging(card, handle, col);
+  groups = groups.filter((g) => g.key !== "unknown");
+  if (!groups.length) {
+    card.append(el("p", { class: "muted fnote", text: "No values." }));
+    return card;
+  }
+  for (const g of groups) state.names[OAQ.groupFilterValue(g.key)] = g.key_display_name ?? g.key;
+  card.append(!chart ? listFacet(col, groups, total, f) : isNum(col) ? numberChart(col, groups, f) : barChart(col, groups, f));
+  return card;
+}
+
+// A facet's values as a CSV file (key, name, count), from the counts shown
+function exportFacet(col, groups) {
+  const csv = OAQ.toCsv([["key", "key_display_name", "count"],
+    ...groups.map((g) => [g.key, g.key_display_name ?? g.key, g.count])]);
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  const a = el("a", { href: url, download: col.replace(/[^\w.-]+/g, "_") + ".csv" });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// The facet's own request: its query grouped by the column (`group_bys` for
+// OQL, which cannot take a group_by from the URL)
+function facetApiUrl(col, q) {
+  const base = location.origin + OAQ.buildUrl({ ...q, groupBy: q.mode === "oql" ? "" : col, sort: "" });
+  return q.mode === "oql" ? base + (base.includes("?") ? "&" : "?") + "group_bys=" + encodeURIComponent(col) : base;
+}
+
+// The facet's query as OQL ("... count by <column>"), from OpenAlex's free
+// translation; the corpus's own columns have none
+async function copyFacetOql(col, q, btn) {
+  const translate = async (body) => {
+    const resp = await fetch("/query", { method: "POST", headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify(body) });
+    return OAQ.parseBody(await resp.text(), resp.status);
+  };
+  try {
+    let body;
+    if (q.mode === "builder") body = { oqo: OAQ.builderOqo(q.groups, col) };
+    else if (q.mode === "classic") body = { oxurl: OAQ.buildUrl({ ...q, groupBy: col, sort: "" }) };
+    else {
+      const d = await translate({ oql: q.oql.trim() });
+      if (!d.oqo) throw new Error(errorText(d, 400));
+      const oqo = { ...d.oqo, group_by: [{ column_id: col }] };
+      delete oqo.sort_by;
+      body = { oqo };
+    }
+    const d = await translate(body);
+    const oql = d.oql_oneline || d.oql;
+    if (!oql) throw new Error(errorText(d, 400));
+    await copyText(oql, "OQL", btn, "✓");
+  } catch (e) {
+    showError("This facet has no OQL form (" + (e.message || "translation unavailable") + ").");
+  }
+}
+
+// Drag a facet by its handle onto another: it goes above or below that one
+function dragging(card, handle, col) {
+  handle.addEventListener("mousedown", () => { card.draggable = true; });
+  card.addEventListener("dragstart", (e) => {
+    state.dragCol = col;
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", col);
+    card.classList.add("dragging");
+  });
+  const clear = () => card.classList.remove("dropbefore", "dropafter");
+  card.addEventListener("dragend", () => {
+    card.draggable = false;
+    card.classList.remove("dragging");
+    state.dragCol = null;
+  });
+  card.addEventListener("dragover", (e) => {
+    if (!state.dragCol || state.dragCol === col) return;
+    e.preventDefault();
+    const r = card.getBoundingClientRect();
+    const after = e.clientY > r.top + r.height / 2;
+    card.classList.toggle("dropafter", after);
+    card.classList.toggle("dropbefore", !after);
+  });
+  card.addEventListener("dragleave", clear);
+  card.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const after = card.classList.contains("dropafter");
+    clear();
+    const from = state.dragCol;
+    if (!from || from === col) return;
+    const rest = state.facets.filter((c) => c !== from);
+    moveFacet(from, rest.indexOf(col) + (after ? 1 : 0));
+  });
+}
+
+// The first FACET_SHOW items, and "More (n)" for the rest
+function withMore(list, items) {
+  list.replaceChildren(...items.slice(0, FACET_SHOW));
+  if (items.length <= FACET_SHOW) return list;
+  const more = el("button", { type: "button", class: "link fmore", text: `More (${items.length})` });
+  more.addEventListener("click", () => {
+    const open = list.classList.toggle("open");
+    list.replaceChildren(...items.slice(0, open ? items.length : FACET_SHOW));
+    more.textContent = open ? "Less" : `More (${items.length})`;
+  });
+  return el("div", {}, list, more);
+}
+
+function valueName(col, g) {
+  return state.kinds[col] === "boolean" ? (g.key === "true" ? "Yes" : "No") : String(g.key_display_name ?? g.key);
+}
+
+// Table: a tick list with counts (numbers in order, highest first)
+function listFacet(col, groups, total, f) {
+  const on = ticked(col, f).map((v) => v.toLowerCase());
+  if (isNum(col)) groups = [...groups].sort((a, b) => Number(b.key) - Number(a.key));
+  const max = Math.max(...groups.map((g) => g.count), 1);
+  const bool = state.kinds[col] === "boolean";
+  const items = groups.map((g) => {
+    const v = OAQ.groupFilterValue(g.key);
+    const name = valueName(col, g);
+    const box = el("input", { type: "checkbox", "aria-label": name });
+    box.checked = on.includes(v.toLowerCase());
+    box.addEventListener("change", () => tick(col, v));
+    const bar = el("span", { class: "fbar" });
+    bar.style.width = (100 * g.count / max) + "%";
+    const pct = bool && total ? ` (${Math.round(100 * g.count / total)}%)` : "";
+    return el("li", {}, el("label", {}, box, el("span", { class: "fname", text: name, title: name })),
+      el("span", { class: "fn", text: g.count.toLocaleString() + pct }), bar);
+  });
+  return withMore(el("ul", { class: "flist" }), items);
+}
+
+// Histogram of a text, ID or true/false column: a bar per value, largest
+// first; a click on a value ticks it
+function barChart(col, groups, f) {
+  const on = ticked(col, f).map((v) => v.toLowerCase());
+  const max = Math.max(...groups.map((g) => g.count), 1);
+  const items = groups.map((g) => {
+    const v = OAQ.groupFilterValue(g.key);
+    const name = valueName(col, g);
+    const sel = on.includes(v.toLowerCase());
+    const label = el("button", { type: "button", class: "flabel", title: name, "aria-pressed": String(sel), text: name });
+    label.addEventListener("click", () => tick(col, v));
+    const bar = el("span", { class: "fb" });
+    bar.style.width = (100 * g.count / max) + "%";
+    return el("li", { class: sel ? "on" : "" }, label,
+      el("span", { class: "ftrack" }, bar, el("span", { class: "fn", text: g.count.toLocaleString() })));
+  });
+  return withMore(el("ul", { class: "fbars" }), items);
+}
+
+// Histogram of a number column (years, counts): bars in order (a click
+// filters on the value) and a from–to range
+// ponytail: at most 200 values (per_page), the most frequent ones
+function numberChart(col, groups, f) {
+  const ys = groups.map((g) => ({ y: Number(g.key), n: g.count })).filter((g) => !isNaN(g.y)).sort((a, b) => a.y - b.y);
+  if (!ys.length) return el("p", { class: "muted fnote", text: "No values." });
+  const max = Math.max(...ys.map((g) => g.n), 1);
+  const hist = el("div", { class: "hist", role: "group", "aria-label": facetLabel(col) + ": works per value" }, ...ys.map((g) => {
+    const b = el("button", { type: "button", title: `${g.y}: ${g.n.toLocaleString()} works`, "aria-label": `${g.y}: ${g.n} works` });
+    b.style.height = Math.max(4, 100 * g.n / max) + "%";
+    b.addEventListener("click", () => setRange(col, String(g.y)));
+    return b;
+  }));
+  const cur = f.mode === "classic" ? (OAQ.filterValues(f.filter, col)[0] || "") : "";
+  const m = /^(\d+)-(\d+)$/.exec(cur);
+  const one = /^\d+$/.test(cur) ? cur : null;
+  const lo = ys[0].y;
+  const hi = ys[ys.length - 1].y;
+  const from = el("input", { type: "number", "aria-label": "From", min: lo, max: hi, value: m ? m[1] : one ?? lo });
+  const to = el("input", { type: "number", "aria-label": "To", min: lo, max: hi, value: m ? m[2] : one ?? hi });
+  const go = el("button", { type: "button", text: "Apply" });
+  go.addEventListener("click", () => setRange(col, from.value === to.value ? from.value : `${from.value}-${to.value}`));
+  const range = el("div", { class: "yrange" }, from, el("span", { class: "muted", text: "–" }), to, go);
+  if (cur) {
+    const clear = el("button", { type: "button", class: "link", text: col === "publication_year" ? "All years" : "All" });
+    clear.addEventListener("click", () => setRange(col, ""));
+    range.append(clear);
+  }
+  return el("div", {}, hist, el("div", { class: "hlabels muted" }, el("span", { text: lo }), el("span", { text: hi })), range);
+}
+
+// A tick or a range changes the query (in the builder, its lines; in OQL
+// mode, the query moves to the builder first) and runs it
+async function tick(col, value) { await changeQuery(col, (f) => OAQ.toggleFilterValue(f, col, value), "toggle", value); }
+async function setRange(col, v) { await changeQuery(col, (f) => OAQ.setFilterTerm(f, col, v), "set", v); }
+
+async function changeQuery(col, classic, how, value) {
+  if (state.mode === "oql") {
+    await switchMode("builder");
+    if (state.mode !== "builder" || !$("error").hidden) return;
+  }
+  if (state.mode === "classic") {
+    setFilter(classic($("filter").value));
+  } else if (how === "set") {
+    // a range: one line for a value, two (>=, <=) for a range
+    state.groups = state.groups.filter((g) => !g.rows.every((r) => r.field === col));
+    const m = /^(\d+)-(\d+)$/.exec(value);
+    if (m) {
+      state.groups.push({ join: "and", rows: [newRow(col, ">=", m[1])] }, { join: "and", rows: [newRow(col, "<=", m[2])] });
+    } else if (value) {
+      state.groups.push({ join: "and", rows: [newRow(col, "is", value)] });
+    }
+    renderBuilder();
+  } else {
+    // a tick: alternatives of one column share an "either" line
+    const g = state.groups.find((x) => x.rows.length && x.rows.every((r) => r.field === col && !r.not));
+    const v = String(value).toLowerCase();
+    const at = g ? g.rows.findIndex((r) => String(r.value).toLowerCase() === v) : -1;
+    if (at >= 0) {
+      g.rows.splice(at, 1);
+      if (!g.rows.length) state.groups.splice(state.groups.indexOf(g), 1);
+      else if (g.rows.length === 1) g.join = "and";
+    } else if (g) {
+      g.rows.push(newRow(col, "is", value));
+      g.join = "or";
+    } else {
+      state.groups.push({ join: "and", rows: [newRow(col, "is", value)] });
+    }
+    renderBuilder();
+  }
+  run();
 }
 
 // --- filters as chips ------------------------------------------------------
@@ -513,9 +904,12 @@ function renderChips() {
       setFilter(terms.join(","));
       if (state.lastForm) run();
     });
+    const col = at > 0 ? t.slice(0, at) : "";
+    // IDs as the facets named them (an institution's name, not its URL)
+    const value = (at > 0 ? t.slice(at + 1) : t).split("|").map((v) => state.names[v] || v).join(" | ");
     return el("span", { class: "chip", title: t },
-      at > 0 ? el("span", { class: "k", text: t.slice(0, at) }) : null,
-      el("span", { class: "v", text: at > 0 ? t.slice(at + 1) : t }), x);
+      col ? el("span", { class: "k", text: FACET_LABELS[col] || col }) : null,
+      el("span", { class: "v", text: value }), x);
   }));
 }
 
@@ -555,14 +949,16 @@ $("editoql").addEventListener("click", () => {
   $("oqltext").focus();
 });
 // Share: copy the query as a page link, OQL, API URL or OQO
-async function copyText(text, what) {
+// Copy to the clipboard; `btn` says so for a moment (`done`, or "<what> copied")
+async function copyText(text, what, btn = $("share"), done = what + " copied") {
+  const was = btn.textContent;
   try {
     await navigator.clipboard.writeText(text);
-    $("share").textContent = what + " copied";
+    btn.textContent = done;
   } catch {
     prompt(what + ":", text);
   }
-  setTimeout(() => { $("share").textContent = "Share ▾"; }, 1500);
+  setTimeout(() => { btn.textContent = was; }, 1500);
 }
 
 $("share").addEventListener("click", () => {

@@ -514,6 +514,13 @@ be grouped by, as in OpenAlex.
 - **Display names** for countries, languages and licenses are their codes
   ("CH"), where OpenAlex shows the full name ("Switzerland"): the corpus has
   no names for them.
+- **Each column on its own** (`group_bys=publication_year,type`, as in
+  OpenAlex): one list of groups per column, under `group_bys`
+  (`[{group_by_key, groups}]`), each at most `per_page` long (default 200);
+  `group_by` is empty and there are no `results`. A column may end in
+  `:include_unknown`. It works on classic URLs and with `oql` / `oqo` at `/`,
+  not together with `group_by`, `sample`, `cursor` or `format`. The web
+  page's facets come from it.
 
 # Full-text search
 
@@ -582,6 +589,24 @@ The differences from OpenAlex:
   for is shown as you edit (from OpenAlex's free translation; queries on the
   corpus's own columns have none).
 - **OQL:** a box for an OQL query.
+
+**Facets** on the left count the works of the query by year (bars, and a
+range), open access, type, topic, institution and source; **Edit facets** adds
+any column the corpus can group by (its extra columns too) or hides one. Drag
+a facet by its handle (or use Move up / Move down in its ⋮ menu) to
+re-arrange the facets; the ⋮ menu also shows a facet as a **table** (a tick
+list with counts) or a **histogram** (bars; a number column such as the year
+gets bars in order and a from–to range). The browser remembers the facets,
+their order and how each is shown. The ⋮ menu also offers **Export** (the
+facet's values and counts as a CSV file), **View in API** (the facet's
+request in a new tab: its query with `group_by=<column>`, or `group_bys` for
+OQL) and **Copy OQL** (the facet's query as OQL, "… by <column>"). For a facet
+with ticks these use its query without its own filter, as the facet shows it. A tick filters on a value, several ticks in
+one facet are alternatives (or): a facet with ticks is counted without its own
+filter, so its other values stay there to tick. In the builder a tick adds a
+line (alternatives share an "either" line); in OQL mode it first moves the
+query to the builder. The facets come from one `group_bys` request (one more
+per facet with ticks), sent after the results.
 
 Each work shows its title (linking to the work's JSON), year, authors,
 source, type, citations, relevance and DOI, with paging; changing the Sort or
