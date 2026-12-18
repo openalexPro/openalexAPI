@@ -99,10 +99,10 @@ pro_fetch(q, project_folder = "subset")
 `prepare_corpus()` (run by `serve_corpus()`) reads the Parquet files
 into a cached DuckDB database. The cache holds one row per work, IDs and
 DOIs normalised so they match in any form, and full-text indexes over
-title and abstract. OpenAlex’s free `/query` endpoint translates classic
-URLs and OQL into an OQO, so the query languages are exactly OpenAlex’s.
-`oqo_to_sql()` compiles the OQO into SQL. An OQO sent directly runs
-without network access.
+title, abstract and, where the corpus has them, full texts. OpenAlex’s
+free `/query` endpoint translates classic URLs and OQL into an OQO, so
+the query languages are exactly OpenAlex’s. `oqo_to_sql()` compiles the
+OQO into SQL. An OQO sent directly runs without network access.
 
 ## What is supported
 
@@ -112,14 +112,28 @@ without network access.
   ISSNs, publishers, topics down to subfields, keywords, SDGs, IDs
   (OpenAlex, DOI, PMID, PMCID), `cites` and `cited_by`. AND, OR (`a|b`),
   negation (`!a`), ranges, and `null` for “field missing” all work.
-- **`group_by`** on one dimension, with OpenAlex’s key formats.
-  `:include_unknown` is supported.
-- **Full-text search** over title and abstract, with `search`,
+- **`group_by`** on up to three dimensions
+  (`group_by=type,publication_year`), with OpenAlex’s key formats and
+  rules; each group holds its groups of the next dimension under
+  `groups`. `:include_unknown` is supported (first dimension).
+- **Sets of works** (OQL’s “in the set (…)”): works that cite a work of
+  another query, works cited by it, or works by the authors (any
+  groupable column) of its works.
+- **Full-text search** over title and abstract with `search`,
   `search.exact` and the `<field>.search` filters, plus searches in
-  affiliation strings and author names. All words must match, quoted
-  phrases must appear in order, proximity (`"a"~N~"b"`, `"a b"~N`)
-  works, and wildcards work with `.exact`. Results are ranked by
-  `relevance_score` (BM25).
+  affiliation strings and author names. `search` and `fulltext.search`
+  also search the full texts a corpus carries in `<prefix>_fulltext`
+  columns (e.g. `policy_fulltext` from openalexImportPolicy), as
+  OpenAlex searches its full texts; `has_fulltext` filters and groups by
+  them. All words must match, quoted phrases must appear in order,
+  proximity (`"a"~N~"b"`, `"a b"~N`) works, and wildcards work with
+  `.exact`. Results are ranked by `relevance_score` (BM25).
+- **Extra columns** of the corpus (`<prefix>_<name>` with a registered
+  prefix, e.g. `policy_doc_type`, `overton_citation_count`) are filters
+  under their own names, by type: text and lists of text (also `.search`
+  and `.search.exact`), numbers (ranges, sort), true/false and dates;
+  all but dates can be grouped by. Use classic URLs or OQO: OQL cannot
+  name them.
 - **`/links`** serves the corpus’s link table (`links/` next to the
   corpus), shaped like OpenAlex’s `/links`, with all link types and
   relations the source wrote (e.g. every related identifier of a Zenodo
@@ -132,20 +146,21 @@ without network access.
 ## Differences from OpenAlex
 
 - **Local data:** counts come from the corpus, not from all of OpenAlex.
-- **Search** covers title and abstract only, because there is no full
-  text. The stemmer folds more word forms than OpenAlex’s, so stemmed
-  counts can be higher. Proximity allows up to N words between the
-  terms, an approximation of OpenAlex’s.
+- **Search** covers title and abstract, and full text only where the
+  corpus has `<prefix>_fulltext` columns; OpenAlex’s own full texts are
+  not in a downloaded corpus. The stemmer folds more word forms than
+  OpenAlex’s, so stemmed counts can be higher. Proximity allows up to N
+  words between the terms, an approximation of OpenAlex’s.
 - **Links** are those of the corpus’s link table. A corpus from
   openalexPro has none (its citations are in `referenced_works`), so
   `/links` is empty there.
 - **Display names:** countries, languages and licenses use the code as
   the display name in `group_by` results (“AU” rather than “Australia”).
 - **Unsupported features** get a clear HTTP 400 that names them:
-  OpenAlex collections, semantic search, `group_by` on several
-  dimensions, and OQL’s comparisons and nested queries. 156 of
-  OpenAlex’s 174 OQL example queries run locally
-  (`tools/oql_coverage.R`).
+  OpenAlex collections, semantic search, `group_by` with bins or
+  conditions, walks with `where`, and OQL’s comparisons. 155 of
+  OpenAlex’s 174 runnable OQL example queries run locally
+  (`tools/oql_coverage.R`); most of the rest are pipelines.
 
 ## Corpus size and memory
 

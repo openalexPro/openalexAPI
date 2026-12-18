@@ -5,7 +5,9 @@
 #' `or`), and `is_negated` negates a leaf or branch. Each leaf goes through
 #' the works column registry. A leaf whose value is missing never matches,
 #' and its negation does, as with `!` in OpenAlex; a `null` leaf value
-#' matches works where the field is missing. The SQL refers to the
+#' matches works where the field is missing. A leaf with the operator `in`
+#' and a whole query as its value compares with a set of works: their IDs,
+#' or with `walks` their values of a column. The SQL refers to the
 #' `works` table built by [prepare_corpus()].
 #'
 #' @param oqo An OQO as a list (e.g. from `jsonlite::fromJSON(x,
@@ -18,24 +20,43 @@
 #'   terms on `n` (count), `k` (key) and `u` (1 for the unknown group)) and
 #'   `group` (`NULL`, or the `group_by` dimension: `column`, `pairs` (SQL
 #'   giving each work a list of `{g, k, d}` identity / key / display-name
-#'   structs) and `include_unknown`), `score` (the BM25 relevance of the
+#'   structs), `include_unknown` and `inner`, the next dimension or
+#'   `NULL`), `score` (the BM25 relevance of the
 #'   search leaves that are not negated, or `NULL` without a search), and
 #'   `prelude` (SQL statements to run first: each search term's matches and
 #'   scores as a temp table, computed once) with `temp` (their names, to
 #'   drop afterwards). Run with `.api_run_prelude()`.
 #' @export
 oqo_to_sql <- function(oqo, con, columns = NULL) {
-  registry <- .api_registry_works()
+  .api_oqo_sql(oqo, con, columns, state = new.env())
+}
+
+#' The compiler behind [oqo_to_sql()]
+#'
+#' `state` numbers the temp tables across a query and the sets of works
+#' nested in it (`{"operator": "in", "value": <OQO>}`); `top = FALSE` for
+#' such a set: no group, sort or relevance score.
+#' @keywords internal
+#' @noRd
+.api_oqo_sql <- function(oqo, con, columns, state, top = TRUE) {
+  state$registry <- state$registry %||% .api_registry_works(con)
+  registry <- state$registry
+  state$n <- state$n %||% 0L
+  temp_name <- function(prefix) {
+    state$n <- state$n + 1L
+    paste0(prefix, state$n)
+  }
   if (!identical(oqo$get_rows %||% "works", "works")) {
     .api_abort(sprintf("Only works can be queried, not `%s`.", oqo$get_rows))
   }
-  group <- .api_group_spec(oqo$group_by, columns)
+  group <- if (top) .api_group_spec(oqo$group_by, columns, con = con)
   if (identical(oqo$corpus, "all") || is.list(oqo$corpus)) {
     # corpus choice is meaningless locally: the corpus is what was downloaded
     oqo$corpus <- NULL
   }
   # search terms: each BM25 query once, as a temp table oaapi_s<n>(i, s)
   fts <- character(0) # BM25 query -> temp table name
+  sets <- character(0) # temp tables of nested sets of works
   prelude <- character(0)
   positive <- character(0) # tables of the search leaves that are not negated
   any_search <- FALSE
@@ -43,7 +64,7 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
     if (!is.na(fts[bm25])) {
       return(unname(fts[bm25]))
     }
-    name <- paste0("oaapi_s", length(fts) + 1L)
+    name <- temp_name("oaapi_s")
     fts[bm25] <<- name
     prelude <<- c(
       prelude,
@@ -86,6 +107,9 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
   }
   leaf <- function(x, negated) {
     column <- x$column_id %||% ""
+    if (is.list(x$value) && !is.null(x$value$get_rows)) {
+      return(in_set(x, column))
+    }
     entry <- registry[[column]]
     if (is.null(entry)) {
       if (grepl("\\.search(\\.exact)?$", column)) {
@@ -145,13 +169,70 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
     # never NULL: a missing value does not match, and its negation does
     paste0("coalesce(", cond, ", false)")
   }
+  # `column in (<works query>)`: the query's works (or, with `walks`, their
+  # values of that column) as a temp table of keys `g`, compared with the
+  # work's keys of `column` (the group identities: id_key() for IDs)
+  in_set <- function(x, column) {
+    if (!identical(x$operator, "in")) {
+      .api_abort(sprintf(
+        "A set of works needs the operator `in`, not `%s`.",
+        x$operator %||% "is"
+      ))
+    }
+    keys <- .api_set_keys(column, columns, con)
+    sub <- .api_oqo_sql(x$value, con, columns, state, top = FALSE)
+    walk <- x$value$walks
+    if (
+      length(walk) > 1L ||
+        (length(walk) &&
+          length(setdiff(names(walk[[1]]), c("column_id", "each"))))
+    ) {
+      .api_abort(
+        "A set of works takes one walk out to a column (no `where`, no walk back)."
+      )
+    }
+    sub_keys <- if (length(walk)) {
+      .api_set_keys(walk[[1]]$column_id %||% "", columns, con)
+    } else {
+      "[oaapi_id]"
+    }
+    name <- temp_name("oaapi_q")
+    sets <<- c(sets, sub$temp, name)
+    prelude <<- c(
+      prelude,
+      sub$prelude,
+      paste0(
+        "CREATE OR REPLACE TEMP TABLE ",
+        name,
+        " AS SELECT DISTINCT unnest(",
+        sub_keys,
+        ") AS g FROM works WHERE ",
+        sub$where
+      )
+    )
+    set <- paste0("(SELECT list(g) FROM ", name, ")")
+    cond <- if (column == "cited_by") {
+      # works cited by a work of the set
+      paste0(
+        "oaapi_id IN (SELECT unnest(oaapi_refs) FROM works WHERE ",
+        "oaapi_id IN (SELECT g FROM ",
+        name,
+        "))"
+      )
+    } else {
+      paste0("list_has_any(", keys, ", ", set, ")")
+    }
+    paste0("coalesce(", cond, ", false)")
+  }
   where <- if (length(oqo$filter_rows)) {
     paste(vapply(oqo$filter_rows, node, ""), collapse = " AND ")
   } else {
     "true"
   }
   # relevance: the sum of the non-negated leaves' scores, one lookup per work
-  score <- if (length(positive)) {
+  score <- if (!top) {
+    NULL
+  } else if (length(positive)) {
     prelude <- c(
       prelude,
       paste0(
@@ -165,7 +246,7 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
     "CAST(0 AS DOUBLE)" # wildcards only: no BM25; a bare 0 in ORDER BY is a column number
   }
   order <- NULL
-  for (s in oqo$sort_by) {
+  for (s in if (top) oqo$sort_by) {
     if (identical(s$column_id, "relevance_score") && is.null(group)) {
       if (is.null(score)) {
         .api_abort("Sorting by `relevance_score` needs a search.")
@@ -212,7 +293,7 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
     }
     order <- c(order, paste(entry$sort, dir, "NULLS LAST"))
   }
-  temp <- c(unname(fts), if (length(positive)) "oaapi_score")
+  temp <- c(unname(fts), sets, if (top && length(positive)) "oaapi_score")
   list(
     where = where,
     order = order,
@@ -252,21 +333,42 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
 #' shows the works without a value as the group `unknown`.
 #' @keywords internal
 #' @noRd
-.api_group_spec <- function(group_by, columns = NULL) {
+.api_group_spec <- function(
+  group_by,
+  columns = NULL,
+  nested = FALSE,
+  con = NULL
+) {
   if (!length(group_by)) {
     return(NULL)
   }
-  if (length(group_by) > 1L) {
-    .api_abort("Only one `group_by` dimension is supported.")
+  # several dimensions as in OpenAlex (core/group_by/buckets.py): at most 3,
+  # plain columns only
+  if (length(group_by) > 3L) {
+    .api_abort(sprintf(
+      "group_by supports at most 3 dimensions; got %s.",
+      length(group_by)
+    ))
+  }
+  nested <- nested || length(group_by) > 1L
+  extra <- setdiff(names(group_by[[1]]), "column_id")
+  if (length(extra)) {
+    .api_abort(sprintf(
+      "`group_by` with `%s` is not supported.",
+      extra[[1]]
+    ))
+  }
+  inner <- if (length(group_by) > 1L) {
+    .api_group_spec(group_by[-1], columns, nested = TRUE, con = con)
   }
   column <- group_by[[1]]$column_id %||% ""
   unknown <- grepl(":include_unknown$", column)
   column <- sub(":include_unknown$", "", column)
-  pairs <- .api_groups_works()[column]
+  pairs <- .api_groups_works(con)[column]
   if (is.na(pairs)) {
     .api_abort(sprintf("Cannot group by `%s`.", column))
   }
-  need <- .api_registry_works()[[column]]$need
+  need <- .api_registry_works(con)[[column]]$need
   if (!is.null(columns) && !all(need %in% columns)) {
     .api_abort(sprintf("Column `%s` is not available in this corpus.", column))
   }
@@ -280,13 +382,50 @@ oqo_to_sql <- function(oqo, con, columns = NULL) {
       "has_abstract",
       "has_references",
       "open_access.any_repository_has_fulltext",
+      "has_fulltext",
       "citation_normalized_percentile.is_in_top_1_percent",
       "citation_normalized_percentile.is_in_top_10_percent"
     )
+  if (
+    nested &&
+      (boolean ||
+        grepl(
+          "^(primary_topic|topics)\\.(domain|subfield|field)\\.id$",
+          column
+        ))
+  ) {
+    .api_abort(sprintf(
+      "Field '%s' is not supported in a multi-dimensional group_by. Combine plain group-able fields instead.",
+      column
+    ))
+  }
   list(
     column = column,
     pairs = unname(pairs),
     include_unknown = unknown,
-    boolean = boolean
+    boolean = boolean,
+    inner = inner
   )
+}
+
+#' SQL giving a work's keys of a column (a list of group identities), for
+#' comparing with a set of works (`in`)
+#' @keywords internal
+#' @noRd
+.api_set_keys <- function(column, columns = NULL, con = NULL) {
+  if (column %in% c("ids.openalex", "openalex", "cited_by")) {
+    return("[oaapi_id]")
+  }
+  if (column == "referenced_works") {
+    return("oaapi_refs") # already id_key()s
+  }
+  pairs <- .api_groups_works(con)[column]
+  if (is.na(pairs)) {
+    .api_abort(sprintf("`%s` cannot be compared with a set of works.", column))
+  }
+  need <- .api_registry_works(con)[[column]]$need
+  if (!is.null(columns) && !all(need %in% columns)) {
+    .api_abort(sprintf("Column `%s` is not available in this corpus.", column))
+  }
+  paste0("list_transform(", unname(pairs), ", lambda p: p.g)")
 }

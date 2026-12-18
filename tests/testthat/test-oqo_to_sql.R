@@ -463,3 +463,106 @@ test_that("a failing prelude statement drops the tables made before it", {
   )$table_name
   expect_false(any(c("oaapi_s1", "oaapi_s2") %in% left))
 })
+
+test_that("a set of works: `in` with a nested query, also negated and walked", {
+  con <- local_fixture_con()
+  all_works <- list(get_rows = "works")
+  cites <- "list_has_any(oaapi_refs, (SELECT list(oaapi_id) FROM works))"
+  expect_gt(n_sql(con, cites), 0)
+  expect_equal(
+    n_oqo(con, list(leaf("referenced_works", all_works, "in"))),
+    n_sql(con, cites)
+  )
+  expect_equal(
+    n_oqo(con, list(leaf("referenced_works", all_works, "in", TRUE))),
+    n_sql(con, paste("NOT", cites))
+  )
+  # the set has its own filters; works cited by the set
+  set <- list(
+    get_rows = "works",
+    filter_rows = list(leaf("referenced_works", all_works, "in"))
+  )
+  expect_equal(
+    n_oqo(con, list(leaf("cited_by", set, "in"))),
+    n_sql(
+      con,
+      paste(
+        "oaapi_id IN (SELECT unnest(oaapi_refs) FROM works WHERE",
+        cites,
+        ")"
+      )
+    )
+  )
+  # walks: the authors of the set's works (with a search in the set)
+  set <- list(
+    get_rows = "works",
+    filter_rows = list(leaf("title_and_abstract.search", "forest", "has")),
+    walks = list(list(column_id = "authorships.author.id", each = FALSE))
+  )
+  n_set <- n_oqo(con, set$filter_rows)
+  expect_gt(n_set, 0)
+  got <- n_oqo(
+    con,
+    list(
+      leaf("authorships.author.id", set, "in"),
+      leaf("title_and_abstract.search", "forest", "has")
+    )
+  )
+  # by hand: the authors of the search hits, then the works with one of them
+  hits <- oqo_to_sql(list(filter_rows = set$filter_rows), con)
+  drop <- openalexAPI:::.api_run_prelude(con, hits)
+  authors <- "list_transform(authorships, lambda a: id_key(a.author.id))"
+  by_hand <- function(extra) {
+    n_sql(
+      con,
+      paste0(
+        "list_has_any(list_transform(authorships, lambda a: id_key(a.author.id)), ",
+        "(SELECT list(DISTINCT g) FROM (SELECT unnest(",
+        authors,
+        ") AS g FROM works WHERE ",
+        hits$where,
+        ")))",
+        extra
+      )
+    )
+  }
+  want_all <- by_hand("")
+  want_hits <- by_hand(paste(" AND", hits$where))
+  drop()
+  expect_equal(got, want_hits)
+  expect_lte(got, n_set) # works without an author ID are not in it
+  expect_equal(
+    n_oqo(con, list(leaf("authorships.author.id", set, "in"))),
+    want_all
+  )
+  expect_gt(want_all, want_hits)
+  # temp tables are numbered across levels and dropped afterwards
+  s <- oqo_to_sql(
+    list(
+      filter_rows = list(
+        leaf("title_and_abstract.search", "forest", "has"),
+        leaf("authorships.author.id", set, "in")
+      )
+    ),
+    con
+  )
+  expect_false(anyDuplicated(s$temp) > 0)
+  drop <- openalexAPI:::.api_run_prelude(con, s)
+  drop()
+  expect_equal(
+    DBI::dbGetQuery(
+      con,
+      "SELECT count(*) AS n FROM duckdb_tables() WHERE temporary"
+    )$n,
+    0
+  )
+  err <- function(expr) tryCatch(expr, oaapi_error = conditionMessage)
+  expect_match(
+    err(n_oqo(con, list(leaf("fwci", all_works, "in")))),
+    "cannot be compared"
+  )
+  expect_match(
+    err(n_oqo(con, list(leaf("referenced_works", all_works)))),
+    "operator `in`"
+  )
+})

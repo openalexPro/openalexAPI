@@ -16,7 +16,7 @@
 # OAAPI_BENCH_OUT=<file.csv> writes the results there;
 # OAAPI_BENCH_CACHE=<folder> puts the benchmark databases there.
 
-pkgload::load_all(quiet = TRUE)
+pkgload::load_all(verbose = FALSE)
 
 corpus <- file.path(tools::R_user_dir("openalexAPI", "cache"), "bench_corpus")
 own <- Sys.getenv("OAAPI_BENCH_CORPUS")

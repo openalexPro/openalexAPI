@@ -347,3 +347,90 @@ test_that("stemmed phrases and proximity match word stems", {
   )
   expect_match(s$where, "tropic")
 })
+
+test_that("`<prefix>_fulltext` columns are searched by fulltext.search", {
+  dir <- withr::local_tempdir()
+  con0 <- DBI::dbConnect(duckdb::duckdb())
+  on.exit(DBI::dbDisconnect(con0, shutdown = TRUE), add = TRUE)
+  # two works get a full text with a word that is in no title or abstract
+  DBI::dbExecute(
+    con0,
+    sprintf(
+      "COPY (SELECT *, CASE WHEN row_number() OVER (ORDER BY id) <= 2
+         THEN 'the quokkas were counted in the field' END AS policy_fulltext,
+         'not text' AS policy_fulltext_note
+       FROM read_parquet('%s/*/*.parquet', union_by_name = true))
+       TO '%s/w.parquet' (FORMAT parquet)",
+      fixture("corpus_jq"),
+      dir
+    )
+  )
+  con <- openalexAPI:::.api_open(prepare_corpus(
+    dir,
+    cache_dir = withr::local_tempdir(),
+    verbose = FALSE
+  ))
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  s <- function(column, value) {
+    list(leaf(column, value, "has"))
+  }
+  expect_equal(
+    n_sql(
+      con,
+      "oaapi_abstract ILIKE '%quokka%' OR oaapi_title ILIKE '%quokka%'"
+    ),
+    0
+  )
+  expect_equal(n_oqo(con, s("fulltext.search", "quokka")), 2) # stemmed
+  expect_equal(n_oqo(con, s("fulltext.search.exact", "quokkas")), 2)
+  expect_equal(n_oqo(con, s("fulltext.search", "\"quokkas were counted\"")), 2)
+  expect_equal(n_oqo(con, s("fulltext.search.exact", "quok*")), 2)
+  expect_equal(n_oqo(con, s("title_and_abstract.search", "quokka")), 0)
+  expect_equal(n_oqo(con, list(leaf("has_fulltext", TRUE))), 2)
+  expect_equal(
+    n_oqo(con, list(leaf("has_fulltext", FALSE))),
+    n_sql(con, "true") - 2
+  )
+  # title and abstract are still searched by fulltext.search
+  expect_equal(
+    n_oqo(con, s("fulltext.search", "forest")),
+    n_oqo(con, s("title_and_abstract.search", "forest"))
+  )
+  # the column is served as it is; only `<prefix>_fulltext` counts
+  expect_true("policy_fulltext" %in% openalexAPI:::.api_served_columns(con))
+  expect_equal(
+    openalexAPI:::.api_fulltext_columns(DBI::dbGetQuery(con, "DESCRIBE works")),
+    "policy_fulltext"
+  )
+})
+
+test_that("title_abstract_keywords.search (OQL \"about\") adds the keywords", {
+  con <- local_fixture_con()
+  # a keyword that is in no title or abstract
+  kw <- DBI::dbGetQuery(
+    con,
+    "SELECT k FROM (SELECT DISTINCT unnest(regexp_split_to_array(
+       lower(oaapi_keywords), '[^a-z]+')) k FROM works)
+     WHERE length(k) > 5 AND NOT EXISTS (SELECT 1 FROM works w WHERE
+       regexp_matches(lower(concat_ws(' ', w.oaapi_title, w.oaapi_abstract)),
+         '\\b' || k || '\\b'))
+     ORDER BY k LIMIT 1"
+  )$k
+  expect_length(kw, 1)
+  s <- function(column, v) list(leaf(column, v, "has"))
+  n_kw <- n_sql(
+    con,
+    sprintf("regexp_matches(lower(oaapi_keywords), '\\b%s\\b')", kw)
+  )
+  expect_gt(n_kw, 0)
+  expect_equal(n_oqo(con, s("title_abstract_keywords.search.exact", kw)), n_kw)
+  expect_equal(n_oqo(con, s("title_and_abstract.search.exact", kw)), 0)
+  # title and abstract still count
+  expect_equal(
+    n_oqo(con, s("title_abstract_keywords.search.exact", "forest")),
+    n_sql(
+      con,
+      "regexp_matches(concat_ws(' ', oaapi_title, oaapi_abstract, oaapi_keywords), '(?i)\\bforest\\b')"
+    )
+  )
+})

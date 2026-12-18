@@ -5,8 +5,8 @@
 #' and the download functions of openalexPro work against it unchanged:
 #'
 #' * `GET /works?filter=...&sort=...&per_page=...&cursor=...`, also with
-#'   `group_by=` (one dimension; `:include_unknown` shows works without a
-#'   value as the group `unknown`)
+#'   `group_by=` (up to three dimensions, nested as in OpenAlex;
+#'   `:include_unknown` shows works without a value as the group `unknown`)
 #' * `GET /works/{id}` (any ID form, or a DOI)
 #' * `GET /?oql=...` and `GET /?oqo=...`, `POST /` with `oqo` or `oql` and the
 #'   view parameters `select`, `sort`, `per_page`, `page`, `cursor`
@@ -40,6 +40,10 @@
 #'   any name otherwise. Behind a reverse proxy or tunnel on the same machine,
 #'   add the public name, e.g. `c("openalex.example.org", "127.0.0.1",
 #'   "localhost")`. `"*"` allows any name.
+#' @param download_limit Most works one download (`format=parquet`) may hold;
+#'   a query with more is refused (HTTP 400) rather than cut short. `Inf`: no
+#'   limit; `0`: downloads off. A download is written to a temporary file
+#'   first, so it needs disk space and time on the server.
 #' @param root The OpenAlex API used for translation.
 #' @param block Block the R session while serving.
 #' @param ... Passed to [prepare_corpus()].
@@ -53,8 +57,20 @@ serve_corpus <- function(
   root = "https://api.openalex.org",
   block = TRUE,
   allowed_hosts = NULL,
+  download_limit = 100000,
   ...
 ) {
+  if (
+    !is.numeric(download_limit) ||
+      length(download_limit) != 1L ||
+      is.na(download_limit) ||
+      download_limit < 0
+  ) {
+    stop(
+      "`download_limit` must be a number >= 0 (Inf: no limit).",
+      call. = FALSE
+    )
+  }
   loopback <- c("127.0.0.1", "localhost", "::1")
   allowed_hosts <- allowed_hosts %||% if (host %in% loopback) loopback else "*"
   if (!host %in% loopback) {
@@ -70,10 +86,11 @@ serve_corpus <- function(
     db,
     api_key = api_key,
     root = root,
-    allowed_hosts = allowed_hosts
+    allowed_hosts = allowed_hosts,
+    download_limit = download_limit
   )
   message(
-    "Serving ",
+    "Ready. Serving ",
     corpus,
     "\n  Web page: ",
     .api_url(host, port),
@@ -109,7 +126,7 @@ serve_corpus <- function(
 #' View parameters: not part of the query, not sent for translation
 #' @keywords internal
 #' @noRd
-.api_view_params <- c("select", "sort", "per_page", "page", "cursor")
+.api_view_params <- c("select", "sort", "per_page", "page", "cursor", "format")
 
 #' Never forwarded or used
 #' @keywords internal
@@ -123,7 +140,8 @@ serve_corpus <- function(
   db,
   api_key = NULL,
   root = "https://api.openalex.org",
-  allowed_hosts = "*"
+  allowed_hosts = "*",
+  download_limit = 100000
 ) {
   con <- .api_open(db)
   columns <- DBI::dbGetQuery(con, "DESCRIBE works")$column_name
@@ -139,10 +157,21 @@ serve_corpus <- function(
     ),
     root = root,
     api_key = api_key,
-    corpus = DBI::dbGetQuery(con, "SELECT corpus FROM oaapi_meta")$corpus
+    corpus = DBI::dbGetQuery(con, "SELECT corpus FROM oaapi_meta")$corpus,
+    download_limit = download_limit,
+    download_dir = tempfile("oaapi-downloads-")
   )
+  dir.create(ctx$download_dir)
   raw <- list("application/json" = function(x) x)
   json_ok <- function(response, json, status = 200L) {
+    if (is.list(json) && !is.null(json$file)) {
+      # a download (format=parquet): the file, streamed, not serialized
+      response$status <- 200L
+      response$file <- json$file
+      response$type <- "application/vnd.apache.parquet"
+      response$as_download(json$name)
+      return(plumber2::Break)
+    }
     response$status <- status
     json
   }
@@ -278,7 +307,7 @@ serve_corpus <- function(
     plumber2::api_get(
       "/corpus",
       guard(function(request, response, ...) {
-        reg <- .api_registry_works()
+        reg <- .api_registry_works(ctx$con)
         ok <- vapply(reg, function(e) all(e$need %in% ctx$columns), TRUE)
         json_ok(
           response,
@@ -294,9 +323,28 @@ serve_corpus <- function(
               "SELECT count(*) AS n FROM links"
             )$n,
             partitions = .api_partitions(ctx$con),
+            fulltext = I(.api_fulltext_columns(DBI::dbGetQuery(
+              ctx$con,
+              "DESCRIBE works"
+            ))),
+            # most works a download (format=parquet) may hold; null: no limit
+            download_limit = if (is.finite(ctx$download_limit)) {
+              ctx$download_limit
+            },
             filters = sort(names(reg)[ok]),
+            # what each filter takes, for the page's query builder
+            kinds = lapply(reg[ok], function(e) e$kind %||% "text"),
             filters_unavailable = sort(names(reg)[!ok]),
-            group_by = intersect(names(.api_groups_works()), names(reg)[ok])
+            group_by = intersect(
+              names(.api_groups_works(ctx$con)),
+              names(reg)[ok]
+            ),
+            # columns to sort by (from_/to_ dates are filters on a column)
+            sort = I(sort(names(reg)[
+              ok &
+                !vapply(reg, function(e) is.null(e$sort), TRUE) &
+                !grepl("^(from|to)_", names(reg))
+            ]))
           ))
         )
       }),

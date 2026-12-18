@@ -16,11 +16,12 @@
     <form id="query" autocomplete="off">
       <div class="modes" role="group" aria-label="Query syntax">
         <button type="button" data-mode="classic" aria-pressed="true">Search &amp; filters</button>
+        <button type="button" data-mode="builder" aria-pressed="false">Builder</button>
         <button type="button" data-mode="oql" aria-pressed="false">OQL</button>
       </div>
 
       <div id="classic" class="panel">
-        <label for="search">Search (title and abstract)</label>
+        <label for="search" id="searchlabel">Search (title and abstract)</label>
         <div class="row search">
           <input id="search" type="search" placeholder="coral bleaching, &quot;exact phrase&quot;, a OR b, a NOT b">
           <span class="check"><input id="exact" type="checkbox"> <label for="exact">exact</label></span>
@@ -35,6 +36,12 @@
         </details>
       </div>
 
+      <div id="builder" class="panel" hidden>
+        <div id="bgroups" class="editor" aria-label="Query lines"></div>
+        <p class="muted hint">Lines are combined with AND (&amp;); an "either" line holds alternatives (or). Click a field to change its operator or negate it; Enter runs the query.</p>
+        <p id="bpreview" class="muted">OQL: <code></code></p>
+      </div>
+
       <div id="oql" class="panel" hidden>
         <label>OQL query
           <textarea id="oqltext" rows="3" placeholder="works where type is article and year >= 2000"></textarea>
@@ -43,7 +50,13 @@
 
       <div class="row controls">
         <label>Group by
-          <select id="groupby"><option value="">— none —</option></select>
+          <select id="groupby" class="groupby"><option value="">— none —</option></select>
+        </label>
+        <label>then by
+          <select id="groupby2" class="groupby" disabled><option value="">— none —</option></select>
+        </label>
+        <label>then by
+          <select id="groupby3" class="groupby" disabled><option value="">— none —</option></select>
         </label>
         <label>Sort
           <select id="sort"></select>
@@ -60,9 +73,10 @@
     <section id="status" aria-live="polite" hidden>
       <div class="row between">
         <p><strong id="count"></strong> <span id="time" class="muted"></span></p>
-        <button id="copy" type="button" title="Copy the API URL of this query, e.g. for openalexPro::pro_fetch()">Copy API URL</button>
+        <button id="share" type="button" title="Copy this query as a link, OQL, API URL or OQO" aria-haspopup="menu">Share ▾</button>
       </div>
-      <p id="oqlecho" class="muted" hidden>OQL: <code></code></p>
+      <p id="oqlecho" class="muted" hidden>OQL: <code></code>
+        <button id="editoql" type="button" title="Put this OQL into the OQL box to change it">Edit as OQL</button></p>
     </section>
 
     <p id="error" class="error" role="alert" hidden></p>

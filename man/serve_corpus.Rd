@@ -12,6 +12,7 @@ serve_corpus(
   root = "https://api.openalex.org",
   block = TRUE,
   allowed_hosts = NULL,
+  download_limit = 1e+05,
   ...
 )
 }
@@ -36,6 +37,11 @@ allows \verb{127.0.0.1}, \code{localhost} and \verb{::1} when \code{host} is one
 any name otherwise. Behind a reverse proxy or tunnel on the same machine,
 add the public name, e.g. \code{c("openalex.example.org", "127.0.0.1", "localhost")}. \code{"*"} allows any name.}
 
+\item{download_limit}{Most works one download (\code{format=parquet}) may hold;
+a query with more is refused (HTTP 400) rather than cut short. \code{Inf}: no
+limit; \code{0}: downloads off. A download is written to a temporary file
+first, so it needs disk space and time on the server.}
+
 \item{...}{Passed to \code{\link[=prepare_corpus]{prepare_corpus()}}.}
 }
 \value{
@@ -49,8 +55,8 @@ and the download functions of openalexPro work against it unchanged:
 \details{
 \itemize{
 \item \code{GET /works?filter=...&sort=...&per_page=...&cursor=...}, also with
-\verb{group_by=} (one dimension; \verb{:include_unknown} shows works without a
-value as the group \code{unknown})
+\verb{group_by=} (up to three dimensions, nested as in OpenAlex;
+\verb{:include_unknown} shows works without a value as the group \code{unknown})
 \item \code{GET /works/{id}} (any ID form, or a DOI)
 \item \code{GET /?oql=...} and \code{GET /?oqo=...}, \verb{POST /} with \code{oqo} or \code{oql} and the
 view parameters \code{select}, \code{sort}, \code{per_page}, \code{page}, \code{cursor}

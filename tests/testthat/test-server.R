@@ -597,6 +597,24 @@ test_that("pages reach the first 10,000 results, cursors go further", {
   )
 })
 
+test_that("local_server() retries when its port was taken meanwhile", {
+  busy <- httpuv::randomPort()
+  blocker <- httpuv::startServer("127.0.0.1", busy, list())
+  on.exit(blocker$stop(), add = TRUE)
+  ports <- c(busy, httpuv::randomPort())
+  local_mocked_bindings(
+    randomPort = function(...) {
+      p <- ports[[1]]
+      ports <<- ports[-1]
+      p
+    },
+    .package = "httpuv"
+  )
+  url <- local_server()
+  expect_false(endsWith(url, paste0(":", busy)))
+  expect_equal(call_api(url, "/corpus")$status, 200)
+})
+
 test_that("online tests skip on OpenAlex's 5xx, not on the server's own crash", {
   skips <- function(status, text = "{}") {
     inherits(

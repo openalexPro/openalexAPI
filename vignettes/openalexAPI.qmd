@@ -79,8 +79,9 @@ What it accepts and does:
   download, text in another) is reported. The columns that filters compare as
   numbers, dates or booleans are converted back, with a count of values that
   could not be read.
-- **Extra columns** that are not OpenAlex fields are served as they are, and
-  can be selected, but not filtered on.
+- **Extra columns** that are not OpenAlex fields are served as they are and
+  can be selected. Those named `<prefix>_<name>` with a registered prefix
+  (STANDARD.md S5) are also filters (see [Extra columns](#extra-columns)).
 
 # Serving
 
@@ -118,7 +119,8 @@ serve_corpus("/data/corpus", host = "0.0.0.0", port = 8000,
 - **Network:** the server needs outbound access to `api.openalex.org` to
   translate classic URLs and OQL.
 - **First start:** it builds the database cache, which takes minutes for a
-  large corpus. To avoid this, build it beforehand with `prepare_corpus()`
+  large corpus (each step is reported with the time elapsed; an update of
+  openalexAPI that changes the database layout rebuilds it once). To avoid this, build it beforehand with `prepare_corpus()`
   (on the server or elsewhere, then copy `cache_dir`).
 - **Keeping it running:** use a systemd service or a container that restarts
   the process after a crash or reboot.
@@ -127,7 +129,11 @@ serve_corpus("/data/corpus", host = "0.0.0.0", port = 8000,
   read-only, so users cannot change it.
 - **One request at a time:** a heavy query (a search with many terms on a
   large corpus) holds up everyone else while it runs. That is fine for a
-  group, not for public traffic. As in OpenAlex, `page` reaches the first
+  group, not for public traffic. A download (`format=parquet`) holds them up
+  while its file is written: about 20,000 works a second (100,000 works,
+  the default `download_limit`, take ~5 s and ~160 MB); sending the file
+  does not. Download files are kept in a temporary folder for an hour, so
+  allow disk space for an hour of downloads. As in OpenAlex, `page` reaches the first
   10,000 results; `cursor` paging goes further.
 - **Its own host name or port:** the page loads `/corpus` and `/assets/…` from
   the root of its host. It works at `openalex.example.org` or
@@ -162,9 +168,29 @@ serve_corpus("/data/corpus", allowed_hosts = c("openalex.example.org",
 The same holds for a tunnel (e.g. `cloudflared`) that passes the public name
 on. A request under another name gets HTTP 403 with a message naming it.
 openalexPro clients then use
-`endpoint = "https://openalex.example.org"`. openalexPro sends no password,
-so if scripts should reach the server too, restrict it by network (a VPN or
-Caddy's `remote_ip` matcher) instead of a password.
+`endpoint = "https://openalex.example.org"`. The login of the proxy goes in
+openalexPro's setting `headers` (openalexPro >= 0.22.0), which sends request
+headers to one host only, their values taken from the keyring. For the Caddy
+password above that is the header `Authorization` with the value `Basic` and
+the base64-encoded `team:<password>` (it replaces the header that carries the
+user's OpenAlex key, so translations use the key given to `serve_corpus()`);
+for a server behind
+[Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/identity/service-tokens/),
+for example, a service token in two headers:
+
+```{r}
+keyring::key_set("CF_ACCESS_ID") # Client ID of the service token
+keyring::key_set("CF_ACCESS_SECRET") # Client Secret
+openalexEcosystemCore::eco_set("openalexPro", headers = list(
+  "openalex.example.org" = list(
+    "CF-Access-Client-Id" = "CF_ACCESS_ID",
+    "CF-Access-Client-Secret" = "CF_ACCESS_SECRET"
+  )
+))
+```
+
+See *Your own server* in openalexPro's `pro_query()` vignette. Without a login,
+restrict the server by network instead (a VPN or Caddy's `remote_ip` matcher).
 
 ## With Docker
 
@@ -346,6 +372,29 @@ Responses have the OpenAlex shape:
 Paging works with `page` or `cursor`, at up to 200 per page. A `sample` (with
 or without `seed`) is the same on every page.
 
+## Downloads
+
+`format=parquet` on any works query (`/works?...`, `/?oql=`, `/?oqo=`)
+returns its works as one Parquet file: every column, nested ones as they are
+(no flattening), in the query's order, with `relevance_score` for a search.
+`select` narrows the columns; `page`, `per_page` and `cursor` do not apply.
+
+```
+/works?filter=type:article,publication_year:>2015&search=coral&format=parquet
+```
+
+```{r}
+download.file(
+  "http://127.0.0.1:8000/works?filter=type:article&format=parquet",
+  "articles.parquet", mode = "wb"
+)
+```
+
+A download holds at most `serve_corpus(download_limit = )` works (100,000 by
+default; `Inf`: no limit, `0`: downloads off). A larger query is refused
+(HTTP 400) rather than cut short. Grouped queries are refused too. The web
+page offers the download in its **Share** menu.
+
 Errors are HTTP 400 with OpenAlex's own validation message for queries it
 cannot translate. For queries the local corpus cannot answer, they are
 `{"error", "message"}`, for example a filter that is not supported here.
@@ -375,8 +424,8 @@ pro_fetch(
 )
 ```
 
-The web page's **Copy API URL** button gives the URL of the query shown, ready
-for `pro_fetch()`.
+The web page's **Share** menu copies the URL of the query shown (**API URL**),
+ready for `pro_fetch()`.
 
 # Filters
 
@@ -392,6 +441,31 @@ for `pro_fetch()`.
 | source and topics | `primary_location.source.id`, `primary_location.source.type`, `primary_location.source.issn`, `primary_location.source.publisher_lineage` (= `host_organization_lineage`), `primary_topic.id`, `primary_topic.subfield.id`, `primary_topic.field.id`, `primary_topic.domain.id`, `topics.id`, `keywords.id`, `sustainable_development_goals.id` |
 | identifiers and citations | `ids.openalex`, `ids.pmid`, `ids.pmcid`, `doi`, `referenced_works` (`cites:`), `cited_by` |
 
+## Extra columns {#extra-columns}
+
+Columns that importers and annotators add to a corpus, named
+`<prefix>_<name>` with a registered prefix (`policy_`, `zenodo_`, `overton_`,
+`snowball_`, `vectorcomp_`, …; STANDARD.md S5), are filters under their own
+names. What they allow depends on their type:
+
+| Type | Filter | Also |
+|---|---|---|
+| text | `policy_doc_type:law` (ignoring case) | `policy_doc_type.search:`, `.search.exact:` (words, phrases); `group_by` |
+| list of text | any element matches | `.search`, `.search.exact`; `group_by` |
+| number | `overton_citation_count:>5`, ranges | `sort`; `group_by` |
+| true/false | `snowball_is_keypaper:true` | `group_by` |
+| date | comparisons and ranges | `sort` |
+
+Other types (structs, maps) are only served. Full-text columns
+(`<prefix>_fulltext`) are also searched by `search=` (see
+[Full-text search](#full-text-search)).
+
+OpenAlex's translator does not know these columns, but it still turns a
+classic URL into an OQO and only marks them as unknown; openalexAPI uses that
+OQO. So `/works?filter=policy_doc_type:law|policy&group_by=policy_doc_type`
+works, and so does an OQO. OQL cannot name them (OpenAlex's parser stops at
+an unknown field). `/corpus` lists them with the other filters.
+
 The query structure is the same as in OpenAlex:
 
 - all filters combine with AND;
@@ -401,15 +475,26 @@ The query structure is the same as in OpenAlex:
 
 A negated filter also matches works without the field, as in OpenAlex.
 `cites` and `cited_by` work within the corpus: `cited_by:W1` lists the works
-of the corpus that W1 cites. `authorships.institutions.lineage` matches an
+of the corpus that W1 cites.
+
+A filter can also take a whole query as its value, a *set of works*
+(OQL: `get works where it cites a work in the set (get works where …)`;
+OQO: `{"column_id": "referenced_works", "operator": "in", "value": {<OQO>}}`).
+`referenced_works` finds the works citing a work of the set, `cited_by` the
+works cited by one, and any `group_by` column compares the values: with
+`walks` in the set (OQL: `then, get authors of those works`) the set holds
+those values instead of works, e.g. the works by the authors of the set.
+Sets can be negated and nested. A walk with its own `where` (filtering the
+authors or institutions themselves, e.g. by h-index) needs those entities and
+is refused. `authorships.institutions.lineage` matches an
 institution and every institution below it (a university finds its
 faculties).
 
 # group_by
 
-One `group_by` dimension per query is supported, on the columns `/corpus`
-lists under `group_by`. Dates, `fwci`, `doi` and `cited_by` cannot be grouped
-by, as in OpenAlex.
+Up to three `group_by` dimensions per query are supported, on the columns
+`/corpus` lists under `group_by`. Dates, `fwci`, `doi` and `cited_by` cannot
+be grouped by, as in OpenAlex.
 
 - **Counting:** each work counts once per key. List columns (countries,
   authors, topics, …) are unpacked first. Filters and search apply before
@@ -421,18 +506,28 @@ by, as in OpenAlex.
   keys sort as numbers), `count:asc` or `count:desc`.
 - **Missing values:** `group_by=column:include_unknown` adds the works
   without a value as the group `unknown`.
+- **Several dimensions** (`group_by=type,publication_year`, OQL `group by
+  type, year`), as in OpenAlex: each group holds the groups of the next
+  dimension under `groups`; `per_page` and `sort` apply at every level, and
+  paging with `page` to the first. Cursor paging, true/false columns and the
+  topic hierarchy (domain, field, subfield) are refused there, as by OpenAlex.
 - **Display names** for countries, languages and licenses are their codes
   ("CH"), where OpenAlex shows the full name ("Switzerland"): the corpus has
   no names for them.
 
 # Full-text search
 
-There is no full text locally. The searches run over title and abstract:
+The searches run over title and abstract. OpenAlex's full texts are not in a
+downloaded corpus, but a corpus can carry its own: text columns named
+`<prefix>_fulltext` (e.g. `policy_fulltext` from openalexImportPolicy) are
+searched by `search=` and `fulltext.search`, as OpenAlex searches its full
+texts, and `has_fulltext` filters and groups the works that have one.
 
 | Parameter or filter | Searches |
 |---|---|
-| `search=`, `fulltext.search`, `default.search` | title and abstract |
+| `search=`, `fulltext.search`, `default.search` | title, abstract and full text (`<prefix>_fulltext`) |
 | `filter=title_and_abstract.search:` | title and abstract |
+| `filter=title_abstract_keywords.search:`, OQL `about` | title, abstract and the work's `keywords` |
 | `filter=title.search:` (`display_name.search`) | title |
 | `filter=abstract.search:` | abstract |
 | `search.exact=` and the `.search.exact` filters | the same, without stemming or stop words |
@@ -470,16 +565,36 @@ The differences from OpenAlex:
 
 # The web page
 
-<http://127.0.0.1:8000/> opens a page with two modes:
+<http://127.0.0.1:8000/> opens a page with three modes:
 
 - **Search & filters:** a search box (with an "exact" switch), a filter string
   in OpenAlex syntax, and a clickable list of the supported filters.
+- **Builder:** a query editor of numbered lines, as in OpenAlex's
+  Advanced search. Each line is a field pill and a value; `&…` adds a line
+  (a field from a searchable menu, or "Either / or …" for alternatives
+  joined by `or`); clicking a field pill changes its operator (`=`, `≥`,
+  `before`, `has`, …), negates it or removes it; Enter runs the query. The
+  fields are the corpus's filters, its extra columns included. Switching
+  between the three modes carries the query over (translated by OpenAlex)
+  where the other mode can express it. The builder writes an OQO, which runs offline; the OQL it stands
+  for is shown as you edit (from OpenAlex's free translation; queries on the
+  corpus's own columns have none).
 - **OQL:** a box for an OQL query.
 
 Records show title, authors, year, type, citations and relevance, with
-paging. Grouped results show as bars, and clicking a bar narrows the filters
-to that group. The page also shows the translated OQL, OpenAlex's error
-messages, and the **Copy API URL** button. It works in light and dark mode
+paging; the Sort menu also offers the corpus's other sortable columns (dates,
+counts, extra columns). Up to three **Group by** menus group by several
+dimensions: grouped results show as bars, each group with its groups of the
+next dimension under it, and clicking a bar narrows the filters to that group
+(and the groups above it). An OQL `group by a, b` is shown the same way. The
+page also shows the OQL that OpenAlex translated the query to, with an
+**Edit as OQL** button that puts it into the OQL box to refine it, OpenAlex's
+error messages, and a **Share** menu that copies the query as a **Link** (this
+page with the query, for people: it fills the form and runs the query), as
+**OQL**, as an **API URL** (for openalexPro and other clients) or as an
+**OQO** (JSON, for agents). The address bar holds the query as well, so a
+reload or a bookmark keeps it. The search box says when the
+corpus's full texts are searched too. It works in light and dark mode
 and at phone width.
 
 # Using the compiler directly

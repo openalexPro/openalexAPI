@@ -1,3 +1,27 @@
+# openalexAPI 0.1.9
+
+* `group_by` takes up to three dimensions (`group_by=type,publication_year`, OQL `group by type, year`), with OpenAlex's rules (from its source, `core/group_by/buckets.py`): each group holds the groups of the next dimension under `groups`, `per_page` and `sort` apply at every level, and cursor paging, true/false columns and the topic hierarchy are refused.
+
+* Sets of works (OQL `... in the set (get works where ...)`, OQO `{"operator": "in", "value": <OQO>}`): works citing a work of another query (`referenced_works`), cited by one (`cited_by`), or sharing a value with its works (any `group_by` column; with `walks`, e.g. the works by the authors of a set). Negated and nested sets work too. Resolved as OpenAlex does (`query_translation/walk_exec.py`); a walk with `where` is refused.
+
+* Downloads: `format=parquet` on any works query returns its works as one Parquet file, complete (all columns, nested ones as they are, no flattening), in the query's order. At most `serve_corpus(download_limit = 100000)` works; a larger query is refused (HTTP 400) rather than cut short (`Inf`: no limit, `0`: downloads off). `/corpus` reports the limit; the web page's Share menu offers the download.
+
+* The web page's **Share** menu (replacing "Copy API URL") copies the query as a link to the page (it fills the form and runs the query; the address bar follows each query, so reloads and bookmarks keep it), as OQL, as an API URL, or as an OQO.
+
+* OQL `about` (`get works about coral reefs`) runs: `title_abstract_keywords.search` searches title, abstract and the names in the works' `keywords` (stemmed and `.exact`, with phrases, wildcards and proximity). Cached databases are rebuilt once.
+
+* Full texts: text columns named `<prefix>_fulltext` (STANDARD.md S5, e.g. `policy_fulltext` from openalexImportPolicy) are searched by `search=` and `fulltext.search` (with phrases, wildcards and proximity), as OpenAlex searches its full texts; `title_and_abstract.search` does not. New filter and `group_by` column `has_fulltext`; `/corpus` lists the full-text columns under `fulltext`. Cached databases are rebuilt once (new layout).
+
+* Extra columns (`<prefix>_<name>` with a registered prefix, STANDARD.md S5, e.g. `policy_doc_type`, `overton_citation_count`) are filters under their own names, by type: text (ignoring case) and lists of text, also as `<column>.search` / `.search.exact`; numbers (ranges, sort); true/false; dates (comparisons, sort). Text, lists, numbers and true/false can be grouped by. Classic URLs reach them: OpenAlex's translator still returns the OQO, marking only these columns unknown (HTTP 400), and that OQO is used. OQL cannot name them.
+
+* The web page has a query builder (mode **Builder**), a line editor with field and value pills as in OpenAlex's Advanced search: lines combined with AND, "either" lines with alternatives joined by OR, operators and negation from the field pill; it writes an OQO (runs offline, extra columns included) and shows the OQL it stands for as you edit. Switching modes carries the query over (OQL, builder lines, or classic filters), translated by OpenAlex's free `/query`. `/corpus` lists what each filter takes under `kinds` (text, number, date, boolean, id, search).
+
+* The web page: up to three Group by menus, with each group's groups of the next dimension shown under it (also for OQL `group by a, b`); clicking a nested group filters on it and the groups above it. **Edit as OQL** puts the translated OQL into the OQL box. The Sort menu offers the corpus's other sortable columns (`/corpus` lists them under `sort`), and the search box says when full texts are searched.
+
+* A `group_by` entry with keys this server does not handle (`bins`, `values`, `where`, `conditions` of OQL pipelines) is refused with HTTP 400 instead of being grouped without them.
+
+* `prepare_corpus()` (and so `serve_corpus()`) reports a build (#24): why a cached database is not reused (no cache yet, corpus or database layout changed, `rebuild = TRUE`), each step with the time and the time elapsed (`[11:12:03 +2m 10s] full-text index (stemmed, for search)`), and at the end the number of works, the database size and the old database removed. A reused database is named. New argument `verbose = FALSE` builds silently. `serve_corpus()` starts its address line with "Ready.".
+
 # openalexAPI 0.1.8
 
 Security fixes; please update.

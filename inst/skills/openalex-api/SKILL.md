@@ -26,7 +26,8 @@ srv$kill()
 
 `serve_corpus(corpus, port = 8000L, host = "127.0.0.1", api_key = NULL,
 root = "https://api.openalex.org", block = TRUE, allowed_hosts = NULL, ...)`;
-`...` goes to `prepare_corpus()` (e.g. `cache_dir`, `rebuild`).
+`...` goes to `prepare_corpus()` (e.g. `cache_dir`, `rebuild`, `verbose`). A build reports why it
+runs and each step with the elapsed time; `verbose = FALSE` silences it.
 
 - `host = "127.0.0.1"` (default) serves only this computer. Any other host
   (e.g. `"0.0.0.0"`) opens the corpus to the network, with a warning and no
@@ -39,6 +40,9 @@ root = "https://api.openalex.org", block = TRUE, allowed_hosts = NULL, ...)`;
   machine, add the public name: `allowed_hosts = c("openalex.example.org",
   "127.0.0.1", "localhost")`.
 - `page` reaches the first 10,000 results (as OpenAlex); use `cursor` beyond.
+- `download_limit` (default 100,000): most works one `format=parquet`
+  download may hold; more is a 400, not a cut file. `Inf` no limit, `0` off.
+  Writing blocks other requests (~20,000 works/s).
 
 ## Prepare (optional)
 
@@ -90,7 +94,7 @@ pro_fetch(
 )
 ```
 
-The web page's **Copy API URL** button gives a URL ready for this.
+The web page's **Share** menu (API URL) gives a URL ready for this.
 
 ## Compiler
 
@@ -115,10 +119,15 @@ openalexAPI registers no settings or keyring entries in openalexEcosystemCore;
 ## Pitfalls
 
 - Counts come from the corpus, not all of OpenAlex. Search covers title and
-  abstract only; the stemmer folds more forms than OpenAlex's.
+  abstract, plus full text where the corpus has `<prefix>_fulltext` columns
+  (e.g. `policy_fulltext`; `has_fulltext` filters them); the stemmer folds
+  more forms than OpenAlex's. Full texts make the database (and RAM) larger.
 - Refused with HTTP 400 (named in the message): collections, semantic search,
-  `group_by` on several dimensions, OQL comparisons and nested queries.
+  `group_by` with bins or conditions, walks with `where`, OQL comparisons.
 - `group_by` display names for countries, languages and licenses are codes.
+- Extra columns `<prefix>_<name>` (registered prefix, e.g. `policy_doc_type`)
+  are filters, `.search`, sort and `group_by` keys by type; use classic URLs
+  or OQO, not OQL (OpenAlex's parser rejects unknown fields).
 - An openalexPro corpus has no `links/`, so `/links` is empty (citations are in
   `referenced_works`).
 - Extra non-OpenAlex columns are served and selectable but not filterable.
