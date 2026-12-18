@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">openalexAPI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.9</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.10</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -31,9 +31,15 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/openalexPro/openalexAPI/blob/v0.1.9/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/openalexPro/openalexAPI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.1.10" id="openalexapi-0110">openalexAPI 0.1.10<a class="anchor" aria-label="anchor" href="#openalexapi-0110"></a></h2>
+<ul><li><p><code>group_bys=a,b,c</code> (as OpenAlex): the works of a query counted by several columns, each on its own, in one request; the answer has one list of groups per column under <code>group_bys</code> (<code>group_by_key</code>, <code>groups</code>), each at most <code>per_page</code> long. Works with classic URLs, <code>oql</code> and <code>oqo</code>; not together with <code>group_by</code>, <code>sample</code>, <code>cursor</code> or <code>format</code>. Each column may end in <code>:include_unknown</code>.</p></li>
+<li><p>The web page has <strong>facets</strong> on the left, as OpenAlex: year (bars and a range), open access, type, topic, institution and source by default; <strong>Edit facets</strong> adds any column the corpus can group by or hides one. Facets can be re-arranged (drag a facet by its handle, or Move up / Move down in its ⋮ menu), and each can be shown as a table (tick list) or a histogram (bars; for numbers such as years or counts, bars in order with a from–to range); the browser remembers the facets, their order and how each is shown. Each facet’s ⋮ menu also has <strong>Export</strong> (its values and counts as CSV), <strong>View in API</strong> (the facet’s request, its query with <code>group_by=&lt;column&gt;</code>, in a new tab) and <strong>Copy OQL</strong> (the facet’s query as OQL, “… by <column>”); for a facet with ticks they use its query without its own filter, as the facet shows it. A tick filters on a value, several ticks in one facet are alternatives (or); a facet with ticks is counted without its own filter, so its other values can still be ticked. Ticks work in the Search and Builder modes; in OQL mode the query moves to the builder. Filter chips show the facets’ names for IDs (an institution’s name, not its URL).</column></p></li>
+<li><p>The web page has a new look: a top bar with the corpus’s name, a link to the documentation (openalexpro.github.io/openalexAPI) (its folder name; the page no longer shows the corpus’s path) and the number of works, a search box with the filters as chips (<strong>+ Filter</strong> adds one, × removes one, the filter text is one click away), and the works as a list (title, year, authors, source, type, citations, relevance, DOI) under a header with the count, Sort, Per page and Share. Changing Sort or Per page runs the query again. The page asks for <code>primary_location</code> too, for the source’s name.</p></li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.9" id="openalexapi-019">openalexAPI 0.1.9<a class="anchor" aria-label="anchor" href="#openalexapi-019"></a></h2>
 <ul><li><p><code>group_by</code> takes up to three dimensions (<code>group_by=type,publication_year</code>, OQL <code>group by type, year</code>), with OpenAlex’s rules (from its source, <code>core/group_by/buckets.py</code>): each group holds the groups of the next dimension under <code>groups</code>, <code>per_page</code> and <code>sort</code> apply at every level, and cursor paging, true/false columns and the topic hierarchy are refused.</p></li>

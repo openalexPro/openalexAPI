@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="index.html">openalexAPI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.9</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.10</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -31,7 +31,7 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>CLAUDE.md</h1>
-      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/v0.1.9/CLAUDE.md" class="external-link"><code>CLAUDE.md</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/main/CLAUDE.md" class="external-link"><code>CLAUDE.md</code></a></small>
     </div>
 
 <div id="claudemd" class="section level1">
@@ -108,6 +108,8 @@ OQO --&gt; oqo_to_sql() (registry) --&gt; .api_execute() / .api_execute_groups()
 <strong>Extra columns</strong> (<code>&lt;prefix&gt;_&lt;name&gt;</code>, registered prefixes from <code><a href="https://rdrr.io/pkg/openalexEcosystemCore/man/standard_prefixes.html" class="external-link">openalexEcosystemCore::standard_prefixes()</a></code>): <code>.api_extra_columns(con)</code> builds registry entries and group SQL by DuckDB type from <code>DESCRIBE works</code>; <code>.api_registry_works(con)</code> / <code>.api_groups_works(con)</code> append them (no <code>con</code>, none). The <code>.reg_*</code> helpers <code>force(expr)</code>: they are built in a loop. Classic URLs: OpenAlex’s <code>/query</code> answers <strong>400 with the full OQO</strong> when only unknown columns are wrong (<code>invalid_column</code>); <code>.api_only_extra_columns()</code> accepts that when every unknown column has a registered prefix. OQL gets no OQO.</li>
 <li>
 <strong>Downloads</strong> (<code>format=parquet</code>, a view param): <code>.api_execute()</code> hands its <code>from</code>/<code>order</code>/ columns to <code>.api_download()</code>, which <code>COPY</code>s to a temp file in <code>ctx$download_dir</code> (the read-only connection may write files); the route streams it (<code>response$file</code>, <code>as_download</code>, <code><a href="https://plumber2.posit.co/reference/Next.html" class="external-link">plumber2::Break</a></code>). Over <code>download_limit</code> is a 400, never a cut file. Writing blocks the single R process (~20,000 works/s); files older than an hour are deleted.</li>
+<li>
+<strong><code>group_bys</code></strong> (a view param, never sent to OpenAlex’s translator): <code>.api_execute_group_bys()</code> compiles the query once per column, runs the prelude of the first (the filter compiles alike, temp names are numbered from 1 each time) and calls <code>.api_execute_groups(parts = TRUE)</code> per column. The page’s facets use it; a facet with ticks is a request of its own without its own filter (<code>withoutFacet()</code> in <code>app.js</code>).</li>
 <li>
 <strong>Errors</strong>: <code>.api_abort(message, status, body)</code>; DuckDB binder errors (a struct field the corpus lacks) become a 400 in <code>.api_get()</code>.</li>
 </ul></div>

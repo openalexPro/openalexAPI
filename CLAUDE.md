@@ -157,6 +157,13 @@ Exported:
   Over `download_limit` is a 400, never a cut file. Writing blocks the
   single R process (~20,000 works/s); files older than an hour are
   deleted.
+- **`group_bys`** (a view param, never sent to OpenAlex’s translator):
+  `.api_execute_group_bys()` compiles the query once per column, runs
+  the prelude of the first (the filter compiles alike, temp names are
+  numbered from 1 each time) and calls
+  `.api_execute_groups(parts = TRUE)` per column. The page’s facets use
+  it; a facet with ticks is a request of its own without its own filter
+  (`withoutFacet()` in `app.js`).
 - **Errors**: `.api_abort(message, status, body)`; DuckDB binder errors
   (a struct field the corpus lacks) become a 400 in `.api_get()`.
 

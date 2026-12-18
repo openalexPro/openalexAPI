@@ -525,6 +525,13 @@ columns `/corpus` lists under `group_by`. Dates, `fwci`, `doi` and
 - **Display names** for countries, languages and licenses are their
   codes (“CH”), where OpenAlex shows the full name (“Switzerland”): the
   corpus has no names for them.
+- **Each column on its own** (`group_bys=publication_year,type`, as in
+  OpenAlex): one list of groups per column, under `group_bys`
+  (`[{group_by_key, groups}]`), each at most `per_page` long (default
+  200); `group_by` is empty and there are no `results`. A column may end
+  in `:include_unknown`. It works on classic URLs and with `oql` / `oqo`
+  at `/`, not together with `group_by`, `sample`, `cursor` or `format`.
+  The web page’s facets come from it.
 
 ## Full-text search
 
@@ -580,9 +587,10 @@ The differences from OpenAlex:
 
 <http://127.0.0.1:8000/> opens a page with three modes:
 
-- **Search & filters:** a search box (with an “exact” switch), a filter
-  string in OpenAlex syntax, and a clickable list of the supported
-  filters.
+- **Search:** a search box (with an “exact” switch) and the filters as
+  chips: **+ Filter** adds one (a column from a searchable menu, then
+  its value in OpenAlex syntax), × removes one, and **Edit filters as
+  text** shows the filter string itself.
 - **Builder:** a query editor of numbered lines, as in OpenAlex’s
   Advanced search. Each line is a field pill and a value; `&…` adds a
   line (a field from a searchable menu, or “Either / or …” for
@@ -596,21 +604,44 @@ The differences from OpenAlex:
   corpus’s own columns have none).
 - **OQL:** a box for an OQL query.
 
-Records show title, authors, year, type, citations and relevance, with
-paging; the Sort menu also offers the corpus’s other sortable columns
-(dates, counts, extra columns). Up to three **Group by** menus group by
-several dimensions: grouped results show as bars, each group with its
-groups of the next dimension under it, and clicking a bar narrows the
-filters to that group (and the groups above it). An OQL `group by a, b`
-is shown the same way. The page also shows the OQL that OpenAlex
-translated the query to, with an **Edit as OQL** button that puts it
-into the OQL box to refine it, OpenAlex’s error messages, and a
-**Share** menu that copies the query as a **Link** (this page with the
-query, for people: it fills the form and runs the query), as **OQL**, as
-an **API URL** (for openalexPro and other clients) or as an **OQO**
-(JSON, for agents). The address bar holds the query as well, so a reload
-or a bookmark keeps it. The search box says when the corpus’s full texts
-are searched too. It works in light and dark mode and at phone width.
+**Facets** on the left count the works of the query by year (bars, and a
+range), open access, type, topic, institution and source; **Edit
+facets** adds any column the corpus can group by (its extra columns too)
+or hides one. Drag a facet by its handle (or use Move up / Move down in
+its ⋮ menu) to re-arrange the facets; the ⋮ menu also shows a facet as a
+**table** (a tick list with counts) or a **histogram** (bars; a number
+column such as the year gets bars in order and a from–to range). The
+browser remembers the facets, their order and how each is shown. The ⋮
+menu also offers **Export** (the facet’s values and counts as a CSV
+file), **View in API** (the facet’s request in a new tab: its query with
+`group_by=<column>`, or `group_bys` for OQL) and **Copy OQL** (the
+facet’s query as OQL, “… by ”). For a facet with ticks these use its
+query without its own filter, as the facet shows it. A tick filters on a
+value, several ticks in one facet are alternatives (or): a facet with
+ticks is counted without its own filter, so its other values stay there
+to tick. In the builder a tick adds a line (alternatives share an
+“either” line); in OQL mode it first moves the query to the builder. The
+facets come from one `group_bys` request (one more per facet with
+ticks), sent after the results.
+
+Each work shows its title (linking to the work’s JSON), year, authors,
+source, type, citations, relevance and DOI, with paging; changing the
+Sort or Per page menu runs the query again. The top bar shows the
+corpus’s folder name (not its path) and the number of works. The Sort
+menu also offers the corpus’s other sortable columns (dates, counts,
+extra columns). Up to three **Group by** menus group by several
+dimensions: grouped results show as bars, each group with its groups of
+the next dimension under it, and clicking a bar narrows the filters to
+that group (and the groups above it). An OQL `group by a, b` is shown
+the same way. The page also shows the OQL that OpenAlex translated the
+query to, with an **Edit as OQL** button that puts it into the OQL box
+to refine it, OpenAlex’s error messages, and a **Share** menu that
+copies the query as a **Link** (this page with the query, for people: it
+fills the form and runs the query), as **OQL**, as an **API URL** (for
+openalexPro and other clients) or as an **OQO** (JSON, for agents). The
+address bar holds the query as well, so a reload or a bookmark keeps it.
+The search box says when the corpus’s full texts are searched too. It
+works in light and dark mode and at phone width.
 
 ## Using the compiler directly
 

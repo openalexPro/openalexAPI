@@ -78,7 +78,9 @@ The plumber2 api object, invisibly.
 
 - `GET /works?filter=...&sort=...&per_page=...&cursor=...`, also with
   `group_by=` (up to three dimensions, nested as in OpenAlex;
-  `:include_unknown` shows works without a value as the group `unknown`)
+  `:include_unknown` shows works without a value as the group
+  `unknown`), or `group_bys=a,b` (each column counted on its own, as
+  OpenAlex: one list of groups per column under `group_bys`)
 
 - `GET /works/{id}` (any ID form, or a DOI)
 
