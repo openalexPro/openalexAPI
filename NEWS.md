@@ -1,5 +1,7 @@
 # openalexAPI (development version)
 
+* The web page has a new look: a top bar with the corpus's name (its folder name; the page no longer shows the corpus's path) and the number of works, a search box with the filters as chips (**+ Filter** adds one, × removes one, the filter text is one click away), and the works as a list (title, year, authors, source, type, citations, relevance, DOI) under a header with the count, Sort, Per page and Share. Changing Sort or Per page runs the query again. The page asks for `primary_location` too, for the source's name.
+
 # openalexAPI 0.1.9
 
 * `group_by` takes up to three dimensions (`group_by=type,publication_year`, OQL `group by type, year`), with OpenAlex's rules (from its source, `core/group_by/buckets.py`): each group holds the groups of the next dimension under `groups`, `per_page` and `sort` apply at every level, and cursor paging, true/false columns and the topic hierarchy are refused.

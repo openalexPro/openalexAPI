@@ -433,3 +433,15 @@ test_that("page links fill the form again", {
   expect_null(ctx$call("OAQ.readLink", ""))
   expect_null(ctx$call("OAQ.readLink", "?mode=builder&oqo=%7Bbroken")$oqo)
 })
+
+test_that("the filter string splits into chips", {
+  ctx <- page_js()
+  expect_equal(
+    unlist(ctx$call(
+      "OAQ.filterTerms",
+      " type:article , ,publication_year:>2000,"
+    )),
+    c("type:article", "publication_year:>2000")
+  )
+  expect_length(ctx$call("OAQ.filterTerms", ""), 0)
+})

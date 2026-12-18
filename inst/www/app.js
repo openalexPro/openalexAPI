@@ -7,7 +7,7 @@ const state = { mode: "classic", page: 1, lastForm: null, groupCols: [], seq: 0,
                 kinds: {}, groups: [], builderOql: "", switchSeq: 0 };
 const GROUP_IDS = ["groupby", "groupby2", "groupby3"];
 const SORTS = [
-  ["", "Default (relevance with a search, else most cited)"],
+  ["", "Best match, else most cited"],
   ["cited_by_count:desc", "Most cited"],
   ["publication_year:desc", "Newest"],
   ["publication_year:asc", "Oldest"],
@@ -124,8 +124,9 @@ function showError(msg) {
 function render(data) {
   const m = data.meta || {};
   $("status").hidden = false;
-  $("count").textContent = (m.count ?? 0).toLocaleString() + " works";
-  $("time").textContent = m.db_response_time_ms != null ? `(${m.db_response_time_ms} ms)` : "";
+  const n = m.count ?? 0;
+  $("count").textContent = n.toLocaleString() + (n === 1 ? " work" : " works");
+  $("time").textContent = m.db_response_time_ms != null ? `· ${m.db_response_time_ms} ms` : "";
   // an OQO from the builder comes back without OQL: show the builder's preview
   const oql = m.x_query?.oql || (state.mode === "builder" ? state.builderOql : "");
   $("oqlecho").hidden = !oql;
@@ -134,27 +135,31 @@ function render(data) {
   const grouped = OAQ.isGrouped(data);
   $("results").hidden = grouped;
   $("groups").hidden = !grouped;
+  const per = m.per_page || Number($("perpage").value);
+  const from = (state.page - 1) * per + 1;
+  $("range").textContent = !grouped && n ? `(${from.toLocaleString()}–${Math.min(n, from + per - 1).toLocaleString()})` : "";
   if (grouped) renderGroups(data.group_by || [], m); else renderRecords(data.results || [], m);
 }
 
+// One entry per work: title, then year · authors · source, then type,
+// citations, relevance and DOI
 function renderRecords(rows, m) {
-  const tbody = document.querySelector("#results tbody");
-  const rel = rows.some((r) => r.relevance_score != null);
-  $("relhead").hidden = !rel;
-  tbody.replaceChildren(...rows.map((r) => {
+  document.querySelector("#results .works").replaceChildren(...rows.map((r) => {
     const short = String(r.id || "").replace(/^.*\//, "");
-    const title = el("a", { href: "/works/" + encodeURIComponent(short), target: "_blank", rel: "noopener",
-                            text: r.display_name || "(no title)" });
+    const title = el("a", { class: "title", href: "/works/" + encodeURIComponent(short), target: "_blank",
+                            rel: "noopener", text: r.display_name || "(no title)" });
     const names = (r.authorships || []).slice(0, 3).map((a) => a.author?.display_name).filter(Boolean);
-    const more = (r.authorships || []).length > 3 ? " et al." : "";
-    const cell = el("td", {}, title, names.length ? el("span", { class: "authors", text: names.join(", ") + more }) : null);
-    const relCell = el("td", { class: "num", text: r.relevance_score != null ? r.relevance_score.toFixed(2) : "" });
-    relCell.hidden = !rel;
-    return el("tr", {}, cell,
-      el("td", { text: r.publication_year ?? "" }),
-      el("td", { text: r.type ?? "" }),
-      el("td", { class: "num", text: (r.cited_by_count ?? "").toLocaleString() }),
-      relCell);
+    const authors = names.length ? names.join(", ") + ((r.authorships || []).length > 3 ? " et al." : "") : null;
+    const source = r.primary_location?.source?.display_name;
+    const meta = [r.publication_year, authors].filter((x) => x != null && x !== "").map(String);
+    const metaLine = el("div", { class: "meta", text: meta.join(" · ") });
+    if (source) metaLine.append(meta.length ? " · " : "", el("em", { text: source }));
+    const facts = el("div", { class: "facts" },
+      r.type ? el("span", { class: "tag", text: r.type }) : null,
+      r.cited_by_count != null ? el("span", { text: r.cited_by_count.toLocaleString() + " citations" }) : null,
+      r.relevance_score != null ? el("span", { text: "relevance " + r.relevance_score.toFixed(2) }) : null,
+      r.doi ? el("a", { href: r.doi, target: "_blank", rel: "noopener", text: r.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//, "doi:") }) : null);
+    return el("li", { class: "work" }, title, metaLine.textContent ? metaLine : null, facts);
   }));
   pager("prev", "next", "pageinfo", m);
 }
@@ -191,7 +196,7 @@ function narrow(keys) {
       newRow(state.groupCols[i], "is", OAQ.groupFilterValue(k))] }));
     renderBuilder();
   } else {
-    $("filter").value = OAQ.narrowFilter($("filter").value, state.groupCols, keys);
+    setFilter(OAQ.narrowFilter($("filter").value, state.groupCols, keys));
   }
   GROUP_IDS.forEach((id) => { $(id).value = ""; });
   syncGroupMenus();
@@ -247,7 +252,7 @@ async function switchMode(mode) {
     }
   } else if (data.oxurl) {
     const c = OAQ.parseClassic(data.oxurl);
-    $("filter").value = c.filter;
+    setFilter(c.filter);
     $("search").value = c.search;
     $("exact").checked = c.exact;
     setGroupMenus(c.groupBy ? c.groupBy.split(",") : []);
@@ -467,21 +472,19 @@ function step(delta) {
 async function loadCorpus() {
   try {
     const c = await (await fetch("/corpus")).json();
-    $("corpus").textContent = `${c.works.toLocaleString()} works · ${c.corpus}`;
+    // the folder's name only: the path is the server's business
+    const name = String(c.corpus || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+    $("corpus").textContent = `${name} · ${c.works.toLocaleString()} works`;
+    document.title = `${name} · openalexAPI`;
+    state.filters = c.filters || [];
     state.columns = c.columns || null;
     state.sortable = c.sort || [];
     state.kinds = c.kinds || {};
     state.downloadLimit = c.download_limit ?? Infinity; // null: no limit
-    if ((c.fulltext || []).length) $("searchlabel").textContent = "Search (title, abstract and full text)";
-    $("filters").replaceChildren(...c.filters.map((f) => {
-      const b = el("button", { type: "button", text: f });
-      b.addEventListener("click", () => {
-        const v = $("filter").value.trim();
-        $("filter").value = (v ? v + "," : "") + f + ":";
-        $("filter").focus();
-      });
-      return b;
-    }));
+    if ((c.fulltext || []).length) {
+      $("searchlabel").textContent = "Search (title, abstract and full text)";
+      $("search").placeholder = $("search").placeholder.replace("titles and abstracts", "titles, abstracts and full texts");
+    }
     for (const id of GROUP_IDS) {
       for (const g of c.group_by || []) $(id).append(el("option", { value: g, text: g }));
     }
@@ -490,6 +493,53 @@ async function loadCorpus() {
     $("corpus").textContent = "Could not read /corpus: " + e.message;
   }
 }
+
+// --- filters as chips ------------------------------------------------------
+
+// The classic filters are the text in #filter; the chips show it, one per
+// `column:value`, and × removes one
+function setFilter(v) {
+  $("filter").value = v;
+  renderChips();
+}
+
+function renderChips() {
+  const terms = OAQ.filterTerms($("filter").value);
+  $("fchips").replaceChildren(...terms.map((t, i) => {
+    const at = t.indexOf(":");
+    const x = el("button", { type: "button", title: "Remove this filter", "aria-label": "Remove " + t, text: "×" });
+    x.addEventListener("click", () => {
+      terms.splice(i, 1);
+      setFilter(terms.join(","));
+      if (state.lastForm) run();
+    });
+    return el("span", { class: "chip", title: t },
+      at > 0 ? el("span", { class: "k", text: t.slice(0, at) }) : null,
+      el("span", { class: "v", text: at > 0 ? t.slice(at + 1) : t }), x);
+  }));
+}
+
+function showFilterText(show) {
+  $("filterbox").hidden = !show;
+  $("edittext").setAttribute("aria-expanded", String(show));
+  $("edittext").textContent = show ? "Hide filter text" : "Edit filters as text";
+}
+
+// + Filter: pick a column, then type its value after `column:`
+$("addfilter").addEventListener("click", () => popMenu($("addfilter"), (state.filters || []).map((f) => ({
+  label: f, act: () => {
+    const v = $("filter").value.trim();
+    setFilter((v ? v + "," : "") + f + ":");
+    showFilterText(true);
+    const box = $("filter");
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+  },
+})), true));
+$("edittext").addEventListener("click", () => showFilterText($("filterbox").hidden));
+$("filter").addEventListener("input", renderChips);
+// sort and page size change the results shown
+for (const id of ["sort", "perpage"]) $(id).addEventListener("change", () => { if (state.lastForm) run(); });
 
 document.querySelectorAll(".modes button").forEach((b) => b.addEventListener("click", () => switchMode(b.dataset.mode)));
 $("query").addEventListener("submit", (e) => { e.preventDefault(); run(); });
@@ -561,7 +611,7 @@ async function openLink() {
     state.groups = (l.oqo && OAQ.oqoToBuilder(l.oqo, state.kinds)) || [];
     renderBuilder();
   } else {
-    $("filter").value = l.filter;
+    setFilter(l.filter);
     $("search").value = l.search;
     $("exact").checked = l.exact;
   }
