@@ -11,7 +11,7 @@ and the download functions of openalexPro work against it unchanged:"></head><bo
 
     <a class="navbar-brand me-2" href="../index.html">openalexAPI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -35,7 +35,7 @@ and the download functions of openalexPro work against it unchanged:"></head><bo
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Serve a corpus as an OpenAlex-compatible API</h1>
-      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/v0.1.8/R/routes.R" class="external-link"><code>R/routes.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/main/R/routes.R" class="external-link"><code>R/routes.R</code></a></small>
       <div class="d-none name"><code>serve_corpus.Rd</code></div>
     </div>
 
@@ -55,6 +55,7 @@ and the download functions of openalexPro work against it unchanged:</p>
 <span>  root <span class="op">=</span> <span class="st">"https://api.openalex.org"</span>,</span>
 <span>  block <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  allowed_hosts <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  download_limit <span class="op">=</span> <span class="fl">1e+05</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -95,6 +96,13 @@ any name otherwise. Behind a reverse proxy or tunnel on the same machine,
 add the public name, e.g. <code>c("openalex.example.org", "127.0.0.1", "localhost")</code>. <code>"*"</code> allows any name.</p></dd>
 
 
+<dt id="arg-download-limit">download_limit<a class="anchor" aria-label="anchor" href="#arg-download-limit"></a></dt>
+<dd><p>Most works one download (<code>format=parquet</code>) may hold;
+a query with more is refused (HTTP 400) rather than cut short. <code>Inf</code>: no
+limit; <code>0</code>: downloads off. A download is written to a temporary file
+first, so it needs disk space and time on the server.</p></dd>
+
+
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
 <dd><p>Passed to <code><a href="prepare_corpus.html">prepare_corpus()</a></code>.</p></dd>
 
@@ -107,8 +115,8 @@ add the public name, e.g. <code>c("openalex.example.org", "127.0.0.1", "localhos
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
 
 <ul><li><p><code>GET /works?filter=...&amp;sort=...&amp;per_page=...&amp;cursor=...</code>, also with
-<code>group_by=</code> (one dimension; <code>:include_unknown</code> shows works without a
-value as the group <code>unknown</code>)</p></li>
+<code>group_by=</code> (up to three dimensions, nested as in OpenAlex;
+<code>:include_unknown</code> shows works without a value as the group <code>unknown</code>)</p></li>
 <li><p><code>GET /works/{id}</code> (any ID form, or a DOI)</p></li>
 <li><p><code>GET /?oql=...</code> and <code>GET /?oqo=...</code>, <code>POST /</code> with <code>oqo</code> or <code>oql</code> and the
 view parameters <code>select</code>, <code>sort</code>, <code>per_page</code>, <code>page</code>, <code>cursor</code></p></li>

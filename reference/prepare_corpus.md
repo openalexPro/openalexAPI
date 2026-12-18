@@ -17,7 +17,8 @@ database is built, the databases of earlier states of the same corpus in
 prepare_corpus(
   corpus,
   rebuild = FALSE,
-  cache_dir = file.path(dirname(corpus), "API")
+  cache_dir = file.path(dirname(corpus), "API"),
+  verbose = TRUE
 )
 ```
 
@@ -36,6 +37,12 @@ prepare_corpus(
   Where the database files are kept. Defaults to an `API` folder next to
   `corpus`, i.e. in the project folder (as in openalexPro), so the
   database stays with the corpus it was built from.
+
+- verbose:
+
+  Report each step of a build with the time and the time elapsed since
+  the build started (a large corpus takes minutes to hours), and why a
+  cached database is not reused. `FALSE` builds silently.
 
 ## Value
 

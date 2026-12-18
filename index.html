@@ -21,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="index.html">openalexAPI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -106,7 +106,7 @@
 </h2>
 <div class="sourceCode" id="cb6"><pre class="sourceCode R"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>classic URL or OQL <span class="sc">-</span><span class="ot">-&gt;</span> OpenAlex <span class="sc">/</span><span class="fu">query</span> (free) <span class="sc">-</span><span class="ot">-&gt;</span> OQO <span class="sc">-</span><span class="ot">-&gt;</span> DuckDB SQL <span class="sc">-</span><span class="ot">-&gt;</span> OpenAlex<span class="sc">-</span>shaped JSON</span>
 <span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>OQO                <span class="sc">-----------------------------</span><span class="er">^</span>  (offline)</span></code></pre></div>
-<p><code><a href="reference/prepare_corpus.html">prepare_corpus()</a></code> (run by <code><a href="reference/serve_corpus.html">serve_corpus()</a></code>) reads the Parquet files into a cached DuckDB database. The cache holds one row per work, IDs and DOIs normalised so they match in any form, and full-text indexes over title and abstract. OpenAlex’s free <code>/query</code> endpoint translates classic URLs and OQL into an OQO, so the query languages are exactly OpenAlex’s. <code><a href="reference/oqo_to_sql.html">oqo_to_sql()</a></code> compiles the OQO into SQL. An OQO sent directly runs without network access.</p>
+<p><code><a href="reference/prepare_corpus.html">prepare_corpus()</a></code> (run by <code><a href="reference/serve_corpus.html">serve_corpus()</a></code>) reads the Parquet files into a cached DuckDB database. The cache holds one row per work, IDs and DOIs normalised so they match in any form, and full-text indexes over title, abstract and, where the corpus has them, full texts. OpenAlex’s free <code>/query</code> endpoint translates classic URLs and OQL into an OQO, so the query languages are exactly OpenAlex’s. <code><a href="reference/oqo_to_sql.html">oqo_to_sql()</a></code> compiles the OQO into SQL. An OQO sent directly runs without network access.</p>
 </div>
 <div class="section level2">
 <h2 id="what-is-supported">What is supported<a class="anchor" aria-label="anchor" href="#what-is-supported"></a>
@@ -115,9 +115,13 @@
 <li>
 <strong>48 works filters:</strong> type, year and dates (also the creation date), language, open access, citations and percentiles, authors and ORCIDs, institutions (also with their lineage), countries, funders, sources, ISSNs, publishers, topics down to subfields, keywords, SDGs, IDs (OpenAlex, DOI, PMID, PMCID), <code>cites</code> and <code>cited_by</code>. AND, OR (<code>a|b</code>), negation (<code>!a</code>), ranges, and <code>null</code> for “field missing” all work.</li>
 <li>
-<strong><code>group_by</code></strong> on one dimension, with OpenAlex’s key formats. <code>:include_unknown</code> is supported.</li>
+<strong><code>group_by</code></strong> on up to three dimensions (<code>group_by=type,publication_year</code>), with OpenAlex’s key formats and rules; each group holds its groups of the next dimension under <code>groups</code>. <code>:include_unknown</code> is supported (first dimension).</li>
 <li>
-<strong>Full-text search</strong> over title and abstract, with <code>search</code>, <code>search.exact</code> and the <code>&lt;field&gt;.search</code> filters, plus searches in affiliation strings and author names. All words must match, quoted phrases must appear in order, proximity (<code>"a"~N~"b"</code>, <code>"a b"~N</code>) works, and wildcards work with <code>.exact</code>. Results are ranked by <code>relevance_score</code> (BM25).</li>
+<strong>Sets of works</strong> (OQL’s “in the set (…)”): works that cite a work of another query, works cited by it, or works by the authors (any groupable column) of its works.</li>
+<li>
+<strong>Full-text search</strong> over title and abstract with <code>search</code>, <code>search.exact</code> and the <code>&lt;field&gt;.search</code> filters, plus searches in affiliation strings and author names. <code>search</code> and <code>fulltext.search</code> also search the full texts a corpus carries in <code>&lt;prefix&gt;_fulltext</code> columns (e.g. <code>policy_fulltext</code> from openalexImportPolicy), as OpenAlex searches its full texts; <code>has_fulltext</code> filters and groups by them. All words must match, quoted phrases must appear in order, proximity (<code>"a"~N~"b"</code>, <code>"a b"~N</code>) works, and wildcards work with <code>.exact</code>. Results are ranked by <code>relevance_score</code> (BM25).</li>
+<li>
+<strong>Extra columns</strong> of the corpus (<code>&lt;prefix&gt;_&lt;name&gt;</code> with a registered prefix, e.g. <code>policy_doc_type</code>, <code>overton_citation_count</code>) are filters under their own names, by type: text and lists of text (also <code>.search</code> and <code>.search.exact</code>), numbers (ranges, sort), true/false and dates; all but dates can be grouped by. Use classic URLs or OQO: OQL cannot name them.</li>
 <li>
 <strong><code>/links</code></strong> serves the corpus’s link table (<code>links/</code> next to the corpus), shaped like OpenAlex’s <code>/links</code>, with all link types and relations the source wrote (e.g. every related identifier of a Zenodo corpus), filters on <code>origin</code>, <code>target</code>, <code>link_type</code>, <code>relation</code>, and <code>group_by</code>.</li>
 <li>
@@ -131,13 +135,13 @@
 <li>
 <strong>Local data:</strong> counts come from the corpus, not from all of OpenAlex.</li>
 <li>
-<strong>Search</strong> covers title and abstract only, because there is no full text. The stemmer folds more word forms than OpenAlex’s, so stemmed counts can be higher. Proximity allows up to N words between the terms, an approximation of OpenAlex’s.</li>
+<strong>Search</strong> covers title and abstract, and full text only where the corpus has <code>&lt;prefix&gt;_fulltext</code> columns; OpenAlex’s own full texts are not in a downloaded corpus. The stemmer folds more word forms than OpenAlex’s, so stemmed counts can be higher. Proximity allows up to N words between the terms, an approximation of OpenAlex’s.</li>
 <li>
 <strong>Links</strong> are those of the corpus’s link table. A corpus from openalexPro has none (its citations are in <code>referenced_works</code>), so <code>/links</code> is empty there.</li>
 <li>
 <strong>Display names:</strong> countries, languages and licenses use the code as the display name in <code>group_by</code> results (“AU” rather than “Australia”).</li>
 <li>
-<strong>Unsupported features</strong> get a clear HTTP 400 that names them: OpenAlex collections, semantic search, <code>group_by</code> on several dimensions, and OQL’s comparisons and nested queries. 156 of OpenAlex’s 174 OQL example queries run locally (<code>tools/oql_coverage.R</code>).</li>
+<strong>Unsupported features</strong> get a clear HTTP 400 that names them: OpenAlex collections, semantic search, <code>group_by</code> with bins or conditions, walks with <code>where</code>, and OQL’s comparisons. 155 of OpenAlex’s 174 runnable OQL example queries run locally (<code>tools/oql_coverage.R</code>); most of the rest are pipelines.</li>
 </ul>
 </div>
 <div class="section level2">

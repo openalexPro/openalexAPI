@@ -21,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">openalexAPI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -54,7 +54,7 @@
 
 
 
-      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/v0.1.8/vignettes/openalexAPI.qmd" class="external-link"><code>vignettes/openalexAPI.qmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/main/vignettes/openalexAPI.qmd" class="external-link"><code>vignettes/openalexAPI.qmd</code></a></small>
       <div class="d-none name"><code></code></div>
     </div>
 
@@ -94,7 +94,7 @@
 <li>
 <strong>Mixed types.</strong> A column whose type differs between files (a number in one download, text in another) is reported. The columns that filters compare as numbers, dates or booleans are converted back, with a count of values that could not be read.</li>
 <li>
-<strong>Extra columns</strong> that are not OpenAlex fields are served as they are, and can be selected, but not filtered on.</li>
+<strong>Extra columns</strong> that are not OpenAlex fields are served as they are and can be selected. Those named <code>&lt;prefix&gt;_&lt;name&gt;</code> with a registered prefix (STANDARD.md S5) are also filters (see <a href="#extra-columns">Extra columns</a>).</li>
 </ul></section><section class="section level2"><h2 id="serving">Serving<a class="anchor" aria-label="anchor" href="#serving"></a>
 </h2>
 <div class="cell">
@@ -122,13 +122,13 @@
 <li>
 <strong>Network:</strong> the server needs outbound access to <code>api.openalex.org</code> to translate classic URLs and OQL.</li>
 <li>
-<strong>First start:</strong> it builds the database cache, which takes minutes for a large corpus. To avoid this, build it beforehand with <code><a href="../reference/prepare_corpus.html">prepare_corpus()</a></code> (on the server or elsewhere, then copy <code>cache_dir</code>).</li>
+<strong>First start:</strong> it builds the database cache, which takes minutes for a large corpus (each step is reported with the time elapsed; an update of openalexAPI that changes the database layout rebuilds it once). To avoid this, build it beforehand with <code><a href="../reference/prepare_corpus.html">prepare_corpus()</a></code> (on the server or elsewhere, then copy <code>cache_dir</code>).</li>
 <li>
 <strong>Keeping it running:</strong> use a systemd service or a container that restarts the process after a crash or reboot.</li>
 <li>
 <strong>Login and HTTPS:</strong> the server has neither, so anyone who reaches the port can query the corpus. Put a reverse proxy in front. The database is opened read-only, so users cannot change it.</li>
 <li>
-<strong>One request at a time:</strong> a heavy query (a search with many terms on a large corpus) holds up everyone else while it runs. That is fine for a group, not for public traffic. As in OpenAlex, <code>page</code> reaches the first 10,000 results; <code>cursor</code> paging goes further.</li>
+<strong>One request at a time:</strong> a heavy query (a search with many terms on a large corpus) holds up everyone else while it runs. That is fine for a group, not for public traffic. A download (<code>format=parquet</code>) holds them up while its file is written: about 20,000 works a second (100,000 works, the default <code>download_limit</code>, take ~5 s and ~160 MB); sending the file does not. Download files are kept in a temporary folder for an hour, so allow disk space for an hour of downloads. As in OpenAlex, <code>page</code> reaches the first 10,000 results; <code>cursor</code> paging goes further.</li>
 <li>
 <strong>Its own host name or port:</strong> the page loads <code>/corpus</code> and <code>/assets/…</code> from the root of its host. It works at <code>openalex.example.org</code> or <code>example.org:8000</code>, not under a sub-path such as <code>example.org/openalex/</code>. For the same reason the page cannot be hosted on another server than the API.</li>
 <li>
@@ -147,19 +147,31 @@
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/serve_corpus.html">serve_corpus</a></span><span class="op">(</span><span class="st">"/data/corpus"</span>, allowed_hosts <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"openalex.example.org"</span>,</span>
 <span>             <span class="st">"127.0.0.1"</span>, <span class="st">"localhost"</span><span class="op">)</span>, cache_dir <span class="op">=</span> <span class="st">"/data/cache"</span><span class="op">)</span></span></code></pre></div>
 </div>
-<p>The same holds for a tunnel (e.g. <code>cloudflared</code>) that passes the public name on. A request under another name gets HTTP 403 with a message naming it. openalexPro clients then use <code>endpoint = "https://openalex.example.org"</code>. openalexPro sends no password, so if scripts should reach the server too, restrict it by network (a VPN or Caddy’s <code>remote_ip</code> matcher) instead of a password.</p>
+<p>The same holds for a tunnel (e.g. <code>cloudflared</code>) that passes the public name on. A request under another name gets HTTP 403 with a message naming it. openalexPro clients then use <code>endpoint = "https://openalex.example.org"</code>. The login of the proxy goes in openalexPro’s setting <code>headers</code> (openalexPro &gt;= 0.22.0), which sends request headers to one host only, their values taken from the keyring. For the Caddy password above that is the header <code>Authorization</code> with the value <code>Basic</code> and the base64-encoded <code>team:&lt;password&gt;</code> (it replaces the header that carries the user’s OpenAlex key, so translations use the key given to <code><a href="../reference/serve_corpus.html">serve_corpus()</a></code>); for a server behind <a href="https://developers.cloudflare.com/cloudflare-one/identity/service-tokens/" class="external-link">Cloudflare Access</a>, for example, a service token in two headers:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu">keyring</span><span class="fu">::</span><span class="fu"><a href="https://keyring.r-lib.org/reference/key_get.html" class="external-link">key_set</a></span><span class="op">(</span><span class="st">"CF_ACCESS_ID"</span><span class="op">)</span> <span class="co"># Client ID of the service token</span></span>
+<span><span class="fu">keyring</span><span class="fu">::</span><span class="fu"><a href="https://keyring.r-lib.org/reference/key_get.html" class="external-link">key_set</a></span><span class="op">(</span><span class="st">"CF_ACCESS_SECRET"</span><span class="op">)</span> <span class="co"># Client Secret</span></span>
+<span><span class="fu">openalexEcosystemCore</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/openalexEcosystemCore/man/eco_set.html" class="external-link">eco_set</a></span><span class="op">(</span><span class="st">"openalexPro"</span>, headers <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
+<span>  <span class="st">"openalex.example.org"</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
+<span>    <span class="st">"CF-Access-Client-Id"</span> <span class="op">=</span> <span class="st">"CF_ACCESS_ID"</span>,</span>
+<span>    <span class="st">"CF-Access-Client-Secret"</span> <span class="op">=</span> <span class="st">"CF_ACCESS_SECRET"</span></span>
+<span>  <span class="op">)</span></span>
+<span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+</div>
+<p>See <em>Your own server</em> in openalexPro’s <code><a href="https://openalexpro.github.io/openalexPro/reference/pro_query.html" class="external-link">pro_query()</a></code> vignette. Without a login, restrict the server by network instead (a VPN or Caddy’s <code>remote_ip</code> matcher).</p>
 </section><section class="level2"><h3 id="with-docker">With Docker<a class="anchor" aria-label="anchor" href="#with-docker"></a>
 </h3>
 <p>Each release is published as a Docker image for x86 and ARM servers, <code>ghcr.io/openalexpro/openalexapi</code> (tags <code>latest</code> and the version, e.g. <code>0.1.2</code>). The image holds R, openalexAPI and DuckDB’s extensions.</p>
 <p><strong>The corpus is not part of the image.</strong> It is mounted read-only at <code>/corpus</code>, and the database goes into a volume at <code>/cache</code>, so it survives restarts and image updates. The image (about 3 GB, 0.8 GB to download) is the same for every corpus. To update the corpus, replace its Parquet files and restart. The database is rebuilt because its cache key includes the files’ sizes and modification times.</p>
 <p><strong>Server with HTTPS.</strong> The server needs Docker, ports 80 and 443 open, and a DNS name pointing at it. Copy the corpus to it (e.g. with <code>rsync -av my_corpus/ server:/data/my_corpus/</code>). On the server, download the two configuration files into a folder and start:</p>
-<div class="sourceCode" id="cb7"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="fu">mkdir</span> openalexapi <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> openalexapi</span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-fsSLO</span> https://raw.githubusercontent.com/openalexPro/openalexAPI/main/docker/compose.yaml</span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-fsSLO</span> https://raw.githubusercontent.com/openalexPro/openalexAPI/main/docker/Caddyfile</span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">OAAPI_CORPUS_DIR</span><span class="op">=</span>/data/my_corpus   <span class="co"># folder with the Parquet files</span></span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">OAAPI_DOMAIN</span><span class="op">=</span>openalex.example.org  <span class="co"># Caddy gets a certificate for it</span></span>
-<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> compose run <span class="at">--rm</span> openalexapi prepare   <span class="co"># build the database once</span></span>
-<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> compose up <span class="at">-d</span></span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="fu">mkdir</span> openalexapi <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> openalexapi</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-fsSLO</span> https://raw.githubusercontent.com/openalexPro/openalexAPI/main/docker/compose.yaml</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-fsSLO</span> https://raw.githubusercontent.com/openalexPro/openalexAPI/main/docker/Caddyfile</span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">OAAPI_CORPUS_DIR</span><span class="op">=</span>/data/my_corpus   <span class="co"># folder with the Parquet files</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">OAAPI_DOMAIN</span><span class="op">=</span>openalex.example.org  <span class="co"># Caddy gets a certificate for it</span></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> compose run <span class="at">--rm</span> openalexapi prepare   <span class="co"># build the database once</span></span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> compose up <span class="at">-d</span></span></code></pre></div>
 <ul>
 <li>
 <code>compose.yaml</code> runs two containers: openalexAPI, reachable only from the server itself, and <a href="https://caddyserver.com" class="external-link">Caddy</a>, the web server that faces the internet. Caddy gets and renews a free HTTPS certificate (Let’s Encrypt) for <code>OAAPI_DOMAIN</code> and passes the requests on to openalexAPI.</li>
@@ -171,18 +183,18 @@
 <li>To update openalexAPI: <code>docker compose pull &amp;&amp; docker compose up -d</code>. A version is pinned with <code>OAAPI_IMAGE=ghcr.io/openalexpro/openalexapi:0.1.2</code>.</li>
 </ul>
 <p><strong>Only the API container</strong>, for example behind a proxy you already have:</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> run <span class="at">-d</span> <span class="at">--restart</span> unless-stopped <span class="at">-p</span> 127.0.0.1:8000:8000 <span class="dt">\</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">-v</span> /data/my_corpus:/corpus:ro <span class="at">-v</span> oaapi-cache:/cache <span class="dt">\</span></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>  ghcr.io/openalexpro/openalexapi</span></code></pre></div>
+<div class="sourceCode" id="cb9"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> run <span class="at">-d</span> <span class="at">--restart</span> unless-stopped <span class="at">-p</span> 127.0.0.1:8000:8000 <span class="dt">\</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">-v</span> /data/my_corpus:/corpus:ro <span class="at">-v</span> oaapi-cache:/cache <span class="dt">\</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>  ghcr.io/openalexpro/openalexapi</span></code></pre></div>
 <p>Settings are environment variables (<code>-e</code>): <code>OPENALEX_API_KEY</code> (see <code>api_key</code> above), <code>OAAPI_PORT</code> (default 8000).</p>
 <p><strong>Building the image yourself</strong> from a clone of the repository (for the development version, or changes of your own):</p>
-<div class="sourceCode" id="cb9"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/openalexPro/openalexAPI <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> openalexAPI</span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> compose <span class="at">-f</span> docker/compose.yaml <span class="at">-f</span> docker/compose.build.yaml up <span class="at">-d</span> <span class="at">--build</span></span></code></pre></div>
+<div class="sourceCode" id="cb10"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/openalexPro/openalexAPI <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> openalexAPI</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> compose <span class="at">-f</span> docker/compose.yaml <span class="at">-f</span> docker/compose.build.yaml up <span class="at">-d</span> <span class="at">--build</span></span></code></pre></div>
 <p><strong>Memory.</strong> Give the container the memory the corpus needs (see the README’s section “Corpus size and memory”). DuckDB respects a Docker memory limit (<code>--memory</code>, or <code>mem_limit</code> in Compose) and uses 80 % of it. A database larger than that is read from disk and queries get slow. Keep the <code>oaapi-cache</code> volume on a fast local disk: a network drive slows every query.</p>
 <p><strong>A corpus inside the image.</strong> For a small corpus that is shipped as one file (to a place without the Parquet files), build an image on top that contains the corpus and its database:</p>
-<div class="sourceCode" id="cb10"><pre class="sourceCode dockerfile"><code class="sourceCode dockerfile"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> ghcr.io/openalexpro/openalexapi:0.1.2</span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="kw">COPY</span> <span class="op">--chown=oaapi</span> my_corpus/ /corpus/</span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="kw">RUN</span> <span class="ex">Rscript</span> /usr/local/bin/oaapi-serve.R prepare</span></code></pre></div>
+<div class="sourceCode" id="cb11"><pre class="sourceCode dockerfile"><code class="sourceCode dockerfile"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> ghcr.io/openalexpro/openalexapi:0.1.2</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="kw">COPY</span> <span class="op">--chown=oaapi</span> my_corpus/ /corpus/</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="kw">RUN</span> <span class="ex">Rscript</span> /usr/local/bin/oaapi-serve.R prepare</span></code></pre></div>
 <p>Run it without the volumes. The image is then about the size of the database plus 3 GB, and changes to the corpus need a new image, so keep this for corpora that do not change.</p>
 </section></section><section class="section level2"><h2 id="asking-questions">Asking questions<a class="anchor" aria-label="anchor" href="#asking-questions"></a>
 </h2>
@@ -203,7 +215,7 @@
 <pre><code>/?oql=works where type is article and year &gt;= 2015
 /?oql=get the count of all works by country</code></pre>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb13"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://httr2.r-lib.org" class="external-link">httr2</a></span><span class="op">)</span></span>
 <span><span class="va">oqo</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
 <span>  get_rows <span class="op">=</span> <span class="st">"works"</span>,</span>
@@ -254,12 +266,24 @@
 <strong>a single work:</strong> the record itself.</li>
 </ul>
 <p>Paging works with <code>page</code> or <code>cursor</code>, at up to 200 per page. A <code>sample</code> (with or without <code>seed</code>) is the same on every page.</p>
+</section><section class="level2"><h3 id="downloads">Downloads<a class="anchor" aria-label="anchor" href="#downloads"></a>
+</h3>
+<p><code>format=parquet</code> on any works query (<code>/works?...</code>, <code>/?oql=</code>, <code>/?oqo=</code>) returns its works as one Parquet file: every column, nested ones as they are (no flattening), in the query’s order, with <code>relevance_score</code> for a search. <code>select</code> narrows the columns; <code>page</code>, <code>per_page</code> and <code>cursor</code> do not apply.</p>
+<pre><code>/works?filter=type:article,publication_year:&gt;2015&amp;search=coral&amp;format=parquet</code></pre>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb17"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/download.file.html" class="external-link">download.file</a></span><span class="op">(</span></span>
+<span>  <span class="st">"http://127.0.0.1:8000/works?filter=type:article&amp;format=parquet"</span>,</span>
+<span>  <span class="st">"articles.parquet"</span>, mode <span class="op">=</span> <span class="st">"wb"</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+</div>
+<p>A download holds at most <code>serve_corpus(download_limit = )</code> works (100,000 by default; <code>Inf</code>: no limit, <code>0</code>: downloads off). A larger query is refused (HTTP 400) rather than cut short. Grouped queries are refused too. The web page offers the download in its <strong>Share</strong> menu.</p>
 <p>Errors are HTTP 400 with OpenAlex’s own validation message for queries it cannot translate. For queries the local corpus cannot answer, they are <code>{"error", "message"}</code>, for example a filter that is not supported here. OpenAlex’s <code>/query</code> being unreachable is a 503.</p>
 </section></section><section class="section level2"><h2 id="downloading-with-openalexpro">Downloading with openalexPro<a class="anchor" aria-label="anchor" href="#downloading-with-openalexpro"></a>
 </h2>
 <p>Point openalexPro at the local server with <code>endpoint</code>. Everything else works as it does with OpenAlex: paging, <code>via = "url"</code> or <code>via = "oqo"</code>, grouped results, search, conversion to Parquet.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb15"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/openalexPro/openalexPro" class="external-link">openalexPro</a></span><span class="op">)</span></span>
 <span><span class="va">ep</span> <span class="op">&lt;-</span> <span class="st">"http://127.0.0.1:8000"</span></span>
 <span></span>
@@ -276,7 +300,7 @@
 <span>  project_folder <span class="op">=</span> <span class="st">"by_country"</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 </div>
-<p>The web page’s <strong>Copy API URL</strong> button gives the URL of the query shown, ready for <code><a href="https://openalexpro.github.io/openalexPro/reference/pro_fetch.html" class="external-link">pro_fetch()</a></code>.</p>
+<p>The web page’s <strong>Share</strong> menu copies the URL of the query shown (<strong>API URL</strong>), ready for <code><a href="https://openalexpro.github.io/openalexPro/reference/pro_fetch.html" class="external-link">pro_fetch()</a></code>.</p>
 </section><section class="section level2"><h2 id="filters">Filters<a class="anchor" aria-label="anchor" href="#filters"></a>
 </h2>
 <p><code>/corpus</code> lists what the served corpus supports. These filters are available (as OQO column names; classic URLs may use OpenAlex’s aliases):</p>
@@ -328,6 +352,58 @@
 </tr>
 </tbody>
 </table>
+<section class="level2"><h3 id="extra-columns">Extra columns<a class="anchor" aria-label="anchor" href="#extra-columns"></a>
+</h3>
+<p>Columns that importers and annotators add to a corpus, named <code>&lt;prefix&gt;_&lt;name&gt;</code> with a registered prefix (<code>policy_</code>, <code>zenodo_</code>, <code>overton_</code>, <code>snowball_</code>, <code>vectorcomp_</code>, …; STANDARD.md S5), are filters under their own names. What they allow depends on their type:</p>
+<table class="table caption-top">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead><tr class="header">
+<th>Type</th>
+<th>Filter</th>
+<th>Also</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>text</td>
+<td>
+<code>policy_doc_type:law</code> (ignoring case)</td>
+<td>
+<code>policy_doc_type.search:</code>, <code>.search.exact:</code> (words, phrases); <code>group_by</code>
+</td>
+</tr>
+<tr class="even">
+<td>list of text</td>
+<td>any element matches</td>
+<td>
+<code>.search</code>, <code>.search.exact</code>; <code>group_by</code>
+</td>
+</tr>
+<tr class="odd">
+<td>number</td>
+<td>
+<code>overton_citation_count:&gt;5</code>, ranges</td>
+<td>
+<code>sort</code>; <code>group_by</code>
+</td>
+</tr>
+<tr class="even">
+<td>true/false</td>
+<td><code>snowball_is_keypaper:true</code></td>
+<td><code>group_by</code></td>
+</tr>
+<tr class="odd">
+<td>date</td>
+<td>comparisons and ranges</td>
+<td><code>sort</code></td>
+</tr>
+</tbody>
+</table>
+<p>Other types (structs, maps) are only served. Full-text columns (<code>&lt;prefix&gt;_fulltext</code>) are also searched by <code>search=</code> (see <a href="#full-text-search">Full-text search</a>).</p>
+<p>OpenAlex’s translator does not know these columns, but it still turns a classic URL into an OQO and only marks them as unknown; openalexAPI uses that OQO. So <code>/works?filter=policy_doc_type:law|policy&amp;group_by=policy_doc_type</code> works, and so does an OQO. OQL cannot name them (OpenAlex’s parser stops at an unknown field). <code>/corpus</code> lists them with the other filters.</p>
 <p>The query structure is the same as in OpenAlex:</p>
 <ul>
 <li>all filters combine with AND;</li>
@@ -338,10 +414,11 @@
 <li>
 <code>null</code> matches works where the field is missing.</li>
 </ul>
-<p>A negated filter also matches works without the field, as in OpenAlex. <code>cites</code> and <code>cited_by</code> work within the corpus: <code>cited_by:W1</code> lists the works of the corpus that W1 cites. <code>authorships.institutions.lineage</code> matches an institution and every institution below it (a university finds its faculties).</p>
-</section><section class="section level2"><h2 id="group_by">group_by<a class="anchor" aria-label="anchor" href="#group_by"></a>
+<p>A negated filter also matches works without the field, as in OpenAlex. <code>cites</code> and <code>cited_by</code> work within the corpus: <code>cited_by:W1</code> lists the works of the corpus that W1 cites.</p>
+<p>A filter can also take a whole query as its value, a <em>set of works</em> (OQL: <code>get works where it cites a work in the set (get works where …)</code>; OQO: <code>{"column_id": "referenced_works", "operator": "in", "value": {&lt;OQO&gt;}}</code>). <code>referenced_works</code> finds the works citing a work of the set, <code>cited_by</code> the works cited by one, and any <code>group_by</code> column compares the values: with <code>walks</code> in the set (OQL: <code>then, get authors of those works</code>) the set holds those values instead of works, e.g. the works by the authors of the set. Sets can be negated and nested. A walk with its own <code>where</code> (filtering the authors or institutions themselves, e.g. by h-index) needs those entities and is refused. <code>authorships.institutions.lineage</code> matches an institution and every institution below it (a university finds its faculties).</p>
+</section></section><section class="section level2"><h2 id="group_by">group_by<a class="anchor" aria-label="anchor" href="#group_by"></a>
 </h2>
-<p>One <code>group_by</code> dimension per query is supported, on the columns <code>/corpus</code> lists under <code>group_by</code>. Dates, <code>fwci</code>, <code>doi</code> and <code>cited_by</code> cannot be grouped by, as in OpenAlex.</p>
+<p>Up to three <code>group_by</code> dimensions per query are supported, on the columns <code>/corpus</code> lists under <code>group_by</code>. Dates, <code>fwci</code>, <code>doi</code> and <code>cited_by</code> cannot be grouped by, as in OpenAlex.</p>
 <ul>
 <li>
 <strong>Counting:</strong> each work counts once per key. List columns (countries, authors, topics, …) are unpacked first. Filters and search apply before grouping.</li>
@@ -352,10 +429,12 @@
 <li>
 <strong>Missing values:</strong> <code>group_by=column:include_unknown</code> adds the works without a value as the group <code>unknown</code>.</li>
 <li>
+<strong>Several dimensions</strong> (<code>group_by=type,publication_year</code>, OQL <code>group by type, year</code>), as in OpenAlex: each group holds the groups of the next dimension under <code>groups</code>; <code>per_page</code> and <code>sort</code> apply at every level, and paging with <code>page</code> to the first. Cursor paging, true/false columns and the topic hierarchy (domain, field, subfield) are refused there, as by OpenAlex.</li>
+<li>
 <strong>Display names</strong> for countries, languages and licenses are their codes (“CH”), where OpenAlex shows the full name (“Switzerland”): the corpus has no names for them.</li>
 </ul></section><section class="section level2"><h2 id="full-text-search">Full-text search<a class="anchor" aria-label="anchor" href="#full-text-search"></a>
 </h2>
-<p>There is no full text locally. The searches run over title and abstract:</p>
+<p>The searches run over title and abstract. OpenAlex’s full texts are not in a downloaded corpus, but a corpus can carry its own: text columns named <code>&lt;prefix&gt;_fulltext</code> (e.g. <code>policy_fulltext</code> from openalexImportPolicy) are searched by <code>search=</code> and <code>fulltext.search</code>, as OpenAlex searches its full texts, and <code>has_fulltext</code> filters and groups the works that have one.</p>
 <table class="table caption-top">
 <colgroup>
 <col style="width: 50%">
@@ -370,7 +449,7 @@
 <td>
 <code>search=</code>, <code>fulltext.search</code>, <code>default.search</code>
 </td>
-<td>title and abstract</td>
+<td>title, abstract and full text (<code>&lt;prefix&gt;_fulltext</code>)</td>
 </tr>
 <tr class="even">
 <td><code>filter=title_and_abstract.search:</code></td>
@@ -378,23 +457,30 @@
 </tr>
 <tr class="odd">
 <td>
+<code>filter=title_abstract_keywords.search:</code>, OQL <code>about</code>
+</td>
+<td>title, abstract and the work’s <code>keywords</code>
+</td>
+</tr>
+<tr class="even">
+<td>
 <code>filter=title.search:</code> (<code>display_name.search</code>)</td>
 <td>title</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>filter=abstract.search:</code></td>
 <td>abstract</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>
 <code>search.exact=</code> and the <code>.search.exact</code> filters</td>
 <td>the same, without stemming or stop words</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>filter=raw_affiliation_strings.search:</code></td>
 <td>the authors’ affiliation strings</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>filter=raw_author_name.search:</code></td>
 <td>the authors’ names as printed</td>
 </tr>
@@ -424,19 +510,21 @@
 <li>searches of fields the corpus does not index (e.g. affiliation strings) are a 400.</li>
 </ul></section><section class="section level2"><h2 id="the-web-page">The web page<a class="anchor" aria-label="anchor" href="#the-web-page"></a>
 </h2>
-<p><a href="http://127.0.0.1:8000/" class="external-link uri">http://127.0.0.1:8000/</a> opens a page with two modes:</p>
+<p><a href="http://127.0.0.1:8000/" class="external-link uri">http://127.0.0.1:8000/</a> opens a page with three modes:</p>
 <ul>
 <li>
 <strong>Search &amp; filters:</strong> a search box (with an “exact” switch), a filter string in OpenAlex syntax, and a clickable list of the supported filters.</li>
 <li>
+<strong>Builder:</strong> a query editor of numbered lines, as in OpenAlex’s Advanced search. Each line is a field pill and a value; <code>&amp;…</code> adds a line (a field from a searchable menu, or “Either / or …” for alternatives joined by <code>or</code>); clicking a field pill changes its operator (<code>=</code>, <code>≥</code>, <code>before</code>, <code>has</code>, …), negates it or removes it; Enter runs the query. The fields are the corpus’s filters, its extra columns included. Switching between the three modes carries the query over (translated by OpenAlex) where the other mode can express it. The builder writes an OQO, which runs offline; the OQL it stands for is shown as you edit (from OpenAlex’s free translation; queries on the corpus’s own columns have none).</li>
+<li>
 <strong>OQL:</strong> a box for an OQL query.</li>
 </ul>
-<p>Records show title, authors, year, type, citations and relevance, with paging. Grouped results show as bars, and clicking a bar narrows the filters to that group. The page also shows the translated OQL, OpenAlex’s error messages, and the <strong>Copy API URL</strong> button. It works in light and dark mode and at phone width.</p>
+<p>Records show title, authors, year, type, citations and relevance, with paging; the Sort menu also offers the corpus’s other sortable columns (dates, counts, extra columns). Up to three <strong>Group by</strong> menus group by several dimensions: grouped results show as bars, each group with its groups of the next dimension under it, and clicking a bar narrows the filters to that group (and the groups above it). An OQL <code>group by a, b</code> is shown the same way. The page also shows the OQL that OpenAlex translated the query to, with an <strong>Edit as OQL</strong> button that puts it into the OQL box to refine it, OpenAlex’s error messages, and a <strong>Share</strong> menu that copies the query as a <strong>Link</strong> (this page with the query, for people: it fills the form and runs the query), as <strong>OQL</strong>, as an <strong>API URL</strong> (for openalexPro and other clients) or as an <strong>OQO</strong> (JSON, for agents). The address bar holds the query as well, so a reload or a bookmark keeps it. The search box says when the corpus’s full texts are searched too. It works in light and dark mode and at phone width.</p>
 </section><section class="section level2"><h2 id="using-the-compiler-directly">Using the compiler directly<a class="anchor" aria-label="anchor" href="#using-the-compiler-directly"></a>
 </h2>
 <p><code><a href="../reference/oqo_to_sql.html">oqo_to_sql()</a></code> shows the SQL a query becomes:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb16"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">con</span> <span class="op">&lt;-</span> <span class="fu">DBI</span><span class="fu">::</span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect</a></span><span class="op">(</span><span class="fu">duckdb</span><span class="fu">::</span><span class="fu"><a href="https://r.duckdb.org/reference/duckdb.html" class="external-link">duckdb</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/oqo_to_sql.html">oqo_to_sql</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>get_rows <span class="op">=</span> <span class="st">"works"</span>, filter_rows <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>column_id <span class="op">=</span> <span class="st">"type"</span>, value <span class="op">=</span> <span class="st">"article"</span><span class="op">)</span>,</span>

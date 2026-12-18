@@ -5,7 +5,9 @@ Walks the filter tree of an OQO (OpenAlex Query Object): the top-level
 `or`), and `is_negated` negates a leaf or branch. Each leaf goes through
 the works column registry. A leaf whose value is missing never matches,
 and its negation does, as with `!` in OpenAlex; a `null` leaf value
-matches works where the field is missing. The SQL refers to the `works`
+matches works where the field is missing. A leaf with the operator `in`
+and a whole query as its value compares with a set of works: their IDs,
+or with `walks` their values of a column. The SQL refers to the `works`
 table built by
 [`prepare_corpus()`](https://openalexpro.github.io/openalexAPI/reference/prepare_corpus.md).
 
@@ -37,9 +39,9 @@ A list with `where` (SQL condition, `"true"` without filters), `order`
 (SQL `ORDER BY` terms from `sort_by`, or `NULL`; with `group_by` terms
 on `n` (count), `k` (key) and `u` (1 for the unknown group)) and `group`
 (`NULL`, or the `group_by` dimension: `column`, `pairs` (SQL giving each
-work a list of `{g, k, d}` identity / key / display-name structs) and
-`include_unknown`), `score` (the BM25 relevance of the search leaves
-that are not negated, or `NULL` without a search), and `prelude` (SQL
-statements to run first: each search term's matches and scores as a temp
-table, computed once) with `temp` (their names, to drop afterwards). Run
-with `.api_run_prelude()`.
+work a list of `{g, k, d}` identity / key / display-name structs),
+`include_unknown` and `inner`, the next dimension or `NULL`), `score`
+(the BM25 relevance of the search leaves that are not negated, or `NULL`
+without a search), and `prelude` (SQL statements to run first: each
+search term's matches and scores as a temp table, computed once) with
+`temp` (their names, to drop afterwards). Run with `.api_run_prelude()`.

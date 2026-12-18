@@ -4,13 +4,17 @@ filter_rows are joined with AND, a branch with its join (and /
 or), and is_negated negates a leaf or branch. Each leaf goes through
 the works column registry. A leaf whose value is missing never matches,
 and its negation does, as with ! in OpenAlex; a null leaf value
-matches works where the field is missing. The SQL refers to the
+matches works where the field is missing. A leaf with the operator in
+and a whole query as its value compares with a set of works: their IDs,
+or with walks their values of a column. The SQL refers to the
 works table built by prepare_corpus()."><meta property="og:description" content="Walks the filter tree of an OQO (OpenAlex Query Object): the top-level
 filter_rows are joined with AND, a branch with its join (and /
 or), and is_negated negates a leaf or branch. Each leaf goes through
 the works column registry. A leaf whose value is missing never matches,
 and its negation does, as with ! in OpenAlex; a null leaf value
-matches works where the field is missing. The SQL refers to the
+matches works where the field is missing. A leaf with the operator in
+and a whole query as its value compares with a set of works: their IDs,
+or with walks their values of a column. The SQL refers to the
 works table built by prepare_corpus()."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
@@ -19,7 +23,7 @@ works table built by prepare_corpus()."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">openalexAPI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -43,7 +47,7 @@ works table built by prepare_corpus()."></head><body>
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Compile an OQO into DuckDB SQL</h1>
-      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/v0.1.8/R/oqo_to_sql.R" class="external-link"><code>R/oqo_to_sql.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/openalexPro/openalexAPI/blob/main/R/oqo_to_sql.R" class="external-link"><code>R/oqo_to_sql.R</code></a></small>
       <div class="d-none name"><code>oqo_to_sql.Rd</code></div>
     </div>
 
@@ -53,7 +57,9 @@ works table built by prepare_corpus()."></head><body>
 <code>or</code>), and <code>is_negated</code> negates a leaf or branch. Each leaf goes through
 the works column registry. A leaf whose value is missing never matches,
 and its negation does, as with <code>!</code> in OpenAlex; a <code>null</code> leaf value
-matches works where the field is missing. The SQL refers to the
+matches works where the field is missing. A leaf with the operator <code>in</code>
+and a whole query as its value compares with a set of works: their IDs,
+or with <code>walks</code> their values of a column. The SQL refers to the
 <code>works</code> table built by <code><a href="prepare_corpus.html">prepare_corpus()</a></code>.</p>
     </div>
 
@@ -86,7 +92,8 @@ are refused. <code>NULL</code> skips the check.</p></dd>
 terms on <code>n</code> (count), <code>k</code> (key) and <code>u</code> (1 for the unknown group)) and
 <code>group</code> (<code>NULL</code>, or the <code>group_by</code> dimension: <code>column</code>, <code>pairs</code> (SQL
 giving each work a list of <code>{g, k, d}</code> identity / key / display-name
-structs) and <code>include_unknown</code>), <code>score</code> (the BM25 relevance of the
+structs), <code>include_unknown</code> and <code>inner</code>, the next dimension or
+<code>NULL</code>), <code>score</code> (the BM25 relevance of the
 search leaves that are not negated, or <code>NULL</code> without a search), and
 <code>prelude</code> (SQL statements to run first: each search term's matches and
 scores as a temp table, computed once) with <code>temp</code> (their names, to

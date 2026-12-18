@@ -104,7 +104,13 @@ Exported:
   words, `oaapi_docs_exact` none), conjunctive BM25 (OpenAlex ANDs
   words, checked live), phrases and wildcards as regex on
   `oaapi_title`/`oaapi_abstract`; `relevance_score` = sum over
-  non-negated search leaves.
+  non-negated search leaves. Full texts: text columns
+  `<prefix>_fulltext` (`.api_fulltext_columns()`, e.g.
+  `policy_fulltext`) are joined into `oaapi_fulltext`, a third FTS field
+  searched by `fulltext.search` only (as OpenAlex); `has_fulltext` =
+  `oaapi_fulltext IS NOT NULL`. Keyword names
+  (`keywords[].display_name`) are `oaapi_keywords`, a fourth FTS field,
+  searched by `title_abstract_keywords.search` (OQL `about`).
 - **Search terms are computed once per request**
   (`oqo_to_sql()$prelude`, run by `.api_run_prelude()`): each BM25 query
   into a temp table `oaapi_s<n>(i, s)`, the leaf is
@@ -120,7 +126,37 @@ Exported:
   query.
 - **Grouped requests** run the filter once into temp tables (`oaapi_m`,
   `oaapi_g`); fine on the read-only connection, requests are handled one
-  at a time.
+  at a time. Further dimensions (`group$inner`, up to 3) add `ks2`,
+  `ks3` to `oaapi_m`; `.api_nested_groups()` counts each level for the
+  kept paths of the level above only. Rules follow OpenAlex’s
+  `core/group_by/buckets.py`
+  (github.com/ourresearch/openalex-elastic-api): `per_page`/sort at
+  every level, no cursor, no booleans or topic hierarchy; sets follow
+  `query_translation/walk_exec.py`.
+- **Sets of works** (`{"operator": "in", "value": <OQO>}`): the set is
+  compiled by `.api_oqo_sql(top = FALSE)` into a prelude temp table
+  `oaapi_q<n>(g)` (work IDs, or the `walks` column’s group identities),
+  compared with `list_has_any(<keys>, ...)` (`.api_set_keys()`: group
+  identities, `oaapi_refs` for `referenced_works`). Temp names are
+  numbered by a shared `state` so nested levels never collide.
+- **Extra columns** (`<prefix>_<name>`, registered prefixes from
+  [`openalexEcosystemCore::standard_prefixes()`](https://rdrr.io/pkg/openalexEcosystemCore/man/standard_prefixes.html)):
+  `.api_extra_columns(con)` builds registry entries and group SQL by
+  DuckDB type from `DESCRIBE works`; `.api_registry_works(con)` /
+  `.api_groups_works(con)` append them (no `con`, none). The `.reg_*`
+  helpers `force(expr)`: they are built in a loop. Classic URLs:
+  OpenAlex’s `/query` answers **400 with the full OQO** when only
+  unknown columns are wrong (`invalid_column`);
+  `.api_only_extra_columns()` accepts that when every unknown column has
+  a registered prefix. OQL gets no OQO.
+- **Downloads** (`format=parquet`, a view param): `.api_execute()` hands
+  its `from`/`order`/ columns to `.api_download()`, which `COPY`s to a
+  temp file in `ctx$download_dir` (the read-only connection may write
+  files); the route streams it (`response$file`, `as_download`,
+  [`plumber2::Break`](https://plumber2.posit.co/reference/Next.html)).
+  Over `download_limit` is a 400, never a cut file. Writing blocks the
+  single R process (~20,000 works/s); files older than an hour are
+  deleted.
 - **Errors**: `.api_abort(message, status, body)`; DuckDB binder errors
   (a struct field the corpus lacks) become a 400 in `.api_get()`.
 
@@ -207,7 +243,11 @@ render with `rmarkdown::render("README.Rmd")` and delete `README.html`.
   `"oqo"`, multi-page, grouped, search) are the compatibility contract:
   keep them passing.
 - `test-page.R` runs `inst/www/query.js` with V8; keep page logic that
-  can be pure in `query.js`.
+  can be pure in `query.js` (URLs, `builderOqo()` / `builderLeaf()` of
+  the query builder, `narrowFilter()`). The builder’s operators per
+  field come from each registry entry’s `kind` (set by the `.reg_*`
+  helpers and search entries; `/corpus` `kinds`). The server reads the
+  page files once at startup: restart it to see page edits.
 
 ## Branching
 
@@ -223,13 +263,15 @@ render with `rmarkdown::render("README.Rmd")` and delete `README.html`.
 
 ## Coverage and parity
 
-- `tools/oql_coverage.R` runs OpenAlex’s OQL example corpus (156 of 174
-  runnable works queries run; the rest need collections, semantic
-  search, multi-dimension `group_by`, comparisons or nested `in (...)`
-  queries). Run it after adding registry columns.
+- `tools/oql_coverage.R` runs OpenAlex’s OQL example corpus (155 of 174
+  runnable works queries run, 2026-12-17; the rest need collections,
+  semantic search, funders in the fixture, or pipeline `group_by` keys
+  `where`/`values`/`bins`/`conditions`, which are refused, not ignored).
+  Run it after adding registry columns.
 - `tools/live_parity.R` compares counts and groups with OpenAlex on a
   downloaded corpus; filter and group checks must be equal, full-text
-  searches differ (OpenAlex also searches full texts).
+  searches differ (OpenAlex also searches its full texts, which a
+  downloaded corpus lacks).
 - Affiliation and author-name searches (`.api_list_search_entry()`) are
   regex over the lists, not FTS: words may come from different strings,
   a phrase must be within one (OpenAlex’s rule for these fields).

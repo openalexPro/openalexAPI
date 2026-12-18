@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">openalexAPI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -31,9 +31,23 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/openalexPro/openalexAPI/blob/v0.1.8/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/openalexPro/openalexAPI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.1.9" id="openalexapi-019">openalexAPI 0.1.9<a class="anchor" aria-label="anchor" href="#openalexapi-019"></a></h2>
+<ul><li><p><code>group_by</code> takes up to three dimensions (<code>group_by=type,publication_year</code>, OQL <code>group by type, year</code>), with OpenAlex’s rules (from its source, <code>core/group_by/buckets.py</code>): each group holds the groups of the next dimension under <code>groups</code>, <code>per_page</code> and <code>sort</code> apply at every level, and cursor paging, true/false columns and the topic hierarchy are refused.</p></li>
+<li><p>Sets of works (OQL <code>... in the set (get works where ...)</code>, OQO <code>{"operator": "in", "value": &lt;OQO&gt;}</code>): works citing a work of another query (<code>referenced_works</code>), cited by one (<code>cited_by</code>), or sharing a value with its works (any <code>group_by</code> column; with <code>walks</code>, e.g. the works by the authors of a set). Negated and nested sets work too. Resolved as OpenAlex does (<code>query_translation/walk_exec.py</code>); a walk with <code>where</code> is refused.</p></li>
+<li><p>Downloads: <code>format=parquet</code> on any works query returns its works as one Parquet file, complete (all columns, nested ones as they are, no flattening), in the query’s order. At most <code>serve_corpus(download_limit = 100000)</code> works; a larger query is refused (HTTP 400) rather than cut short (<code>Inf</code>: no limit, <code>0</code>: downloads off). <code>/corpus</code> reports the limit; the web page’s Share menu offers the download.</p></li>
+<li><p>The web page’s <strong>Share</strong> menu (replacing “Copy API URL”) copies the query as a link to the page (it fills the form and runs the query; the address bar follows each query, so reloads and bookmarks keep it), as OQL, as an API URL, or as an OQO.</p></li>
+<li><p>OQL <code>about</code> (<code>get works about coral reefs</code>) runs: <code>title_abstract_keywords.search</code> searches title, abstract and the names in the works’ <code>keywords</code> (stemmed and <code>.exact</code>, with phrases, wildcards and proximity). Cached databases are rebuilt once.</p></li>
+<li><p>Full texts: text columns named <code>&lt;prefix&gt;_fulltext</code> (STANDARD.md S5, e.g. <code>policy_fulltext</code> from openalexImportPolicy) are searched by <code>search=</code> and <code>fulltext.search</code> (with phrases, wildcards and proximity), as OpenAlex searches its full texts; <code>title_and_abstract.search</code> does not. New filter and <code>group_by</code> column <code>has_fulltext</code>; <code>/corpus</code> lists the full-text columns under <code>fulltext</code>. Cached databases are rebuilt once (new layout).</p></li>
+<li><p>Extra columns (<code>&lt;prefix&gt;_&lt;name&gt;</code> with a registered prefix, STANDARD.md S5, e.g. <code>policy_doc_type</code>, <code>overton_citation_count</code>) are filters under their own names, by type: text (ignoring case) and lists of text, also as <code>&lt;column&gt;.search</code> / <code>.search.exact</code>; numbers (ranges, sort); true/false; dates (comparisons, sort). Text, lists, numbers and true/false can be grouped by. Classic URLs reach them: OpenAlex’s translator still returns the OQO, marking only these columns unknown (HTTP 400), and that OQO is used. OQL cannot name them.</p></li>
+<li><p>The web page has a query builder (mode <strong>Builder</strong>), a line editor with field and value pills as in OpenAlex’s Advanced search: lines combined with AND, “either” lines with alternatives joined by OR, operators and negation from the field pill; it writes an OQO (runs offline, extra columns included) and shows the OQL it stands for as you edit. Switching modes carries the query over (OQL, builder lines, or classic filters), translated by OpenAlex’s free <code>/query</code>. <code>/corpus</code> lists what each filter takes under <code>kinds</code> (text, number, date, boolean, id, search).</p></li>
+<li><p>The web page: up to three Group by menus, with each group’s groups of the next dimension shown under it (also for OQL <code>group by a, b</code>); clicking a nested group filters on it and the groups above it. <strong>Edit as OQL</strong> puts the translated OQL into the OQL box. The Sort menu offers the corpus’s other sortable columns (<code>/corpus</code> lists them under <code>sort</code>), and the search box says when full texts are searched.</p></li>
+<li><p>A <code>group_by</code> entry with keys this server does not handle (<code>bins</code>, <code>values</code>, <code>where</code>, <code>conditions</code> of OQL pipelines) is refused with HTTP 400 instead of being grouped without them.</p></li>
+<li><p><code><a href="../reference/prepare_corpus.html">prepare_corpus()</a></code> (and so <code><a href="../reference/serve_corpus.html">serve_corpus()</a></code>) reports a build (<a href="https://github.com/openalexPro/openalexAPI/issues/24" class="external-link">#24</a>): why a cached database is not reused (no cache yet, corpus or database layout changed, <code>rebuild = TRUE</code>), each step with the time and the time elapsed (<code>[11:12:03 +2m 10s] full-text index (stemmed, for search)</code>), and at the end the number of works, the database size and the old database removed. A reused database is named. New argument <code>verbose = FALSE</code> builds silently. <code><a href="../reference/serve_corpus.html">serve_corpus()</a></code> starts its address line with “Ready.”.</p></li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.8" id="openalexapi-018">openalexAPI 0.1.8<a class="anchor" aria-label="anchor" href="#openalexapi-018"></a></h2>
 <p>Security fixes; please update.</p>

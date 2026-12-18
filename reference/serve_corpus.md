@@ -17,6 +17,7 @@ serve_corpus(
   root = "https://api.openalex.org",
   block = TRUE,
   allowed_hosts = NULL,
+  download_limit = 1e+05,
   ...
 )
 ```
@@ -57,6 +58,13 @@ serve_corpus(
   `c("openalex.example.org", "127.0.0.1", "localhost")`. `"*"` allows
   any name.
 
+- download_limit:
+
+  Most works one download (`format=parquet`) may hold; a query with more
+  is refused (HTTP 400) rather than cut short. `Inf`: no limit; `0`:
+  downloads off. A download is written to a temporary file first, so it
+  needs disk space and time on the server.
+
 - ...:
 
   Passed to
@@ -69,8 +77,8 @@ The plumber2 api object, invisibly.
 ## Details
 
 - `GET /works?filter=...&sort=...&per_page=...&cursor=...`, also with
-  `group_by=` (one dimension; `:include_unknown` shows works without a
-  value as the group `unknown`)
+  `group_by=` (up to three dimensions, nested as in OpenAlex;
+  `:include_unknown` shows works without a value as the group `unknown`)
 
 - `GET /works/{id}` (any ID form, or a DOI)
 
