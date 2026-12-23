@@ -1,5 +1,7 @@
 # openalexAPI (development version)
 
+* Fixed: "Facets unavailable" on the web page for corpora whose works lack some of OpenAlex's nested fields (e.g. Zenodo works have `authorships`, but no `institutions.lineage`). `/corpus`, and so the page's facets, filter, sort and Group by menus, now offers a column only if the corpus has its fields too, not just the top-level column; the others are listed in `filters_unavailable`.
+
 # openalexAPI 0.1.10
 
 * `group_bys=a,b,c` (as OpenAlex): the works of a query counted by several columns, each on its own, in one request; the answer has one list of groups per column under `group_bys` (`group_by_key`, `groups`), each at most `per_page` long. Works with classic URLs, `oql` and `oqo`; not together with `group_by`, `sample`, `cursor` or `format`. Each column may end in `:include_unknown`.

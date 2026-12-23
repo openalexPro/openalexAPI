@@ -159,6 +159,7 @@ serve_corpus <- function(
     con = con,
     db = db,
     columns = columns,
+    available = .api_available(con, columns),
     served = .api_served_columns(con),
     links_served = grepv(
       "^oaapi_",
@@ -318,7 +319,7 @@ serve_corpus <- function(
       "/corpus",
       guard(function(request, response, ...) {
         reg <- .api_registry_works(ctx$con)
-        ok <- vapply(reg, function(e) all(e$need %in% ctx$columns), TRUE)
+        ok <- names(reg) %in% ctx$available
         json_ok(
           response,
           .api_json(list(

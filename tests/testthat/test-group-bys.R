@@ -74,3 +74,43 @@ test_that("group_bys takes a search, :include_unknown, and refuses mixes", {
     expect_equal(call_api(url, q)$status, 400L, label = q)
   }
 })
+
+# A corpus from another source (Zenodo) has `authorships` without all of
+# OpenAlex's fields: /corpus offered them, and one failed every facet
+test_that("/corpus offers only columns whose struct fields the corpus has", {
+  dir <- withr::local_tempdir()
+  con <- .api_con()
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  DBI::dbExecute(
+    con,
+    sprintf(
+      "COPY (SELECT 'https://openalex.org/W' || i AS id, 'Title ' || i AS title,
+         2000 + i AS publication_year, 'article' AS type,
+         [{'author': {'id': 'https://openalex.org/A1', 'display_name': 'A', 'orcid': NULL::VARCHAR},
+           'institutions': [{'id': 'https://openalex.org/I1', 'display_name': 'Inst'}]}] AS authorships
+       FROM range(3) t(i)) TO '%s' (FORMAT parquet)",
+      file.path(dir, "works.parquet")
+    )
+  )
+  url <- local_server(dir)
+  info <- call_api(url, "/corpus")$json
+  offered <- unlist(info$group_by)
+  expect_true(all(
+    c("publication_year", "type", "authorships.institutions.id") %in% offered
+  ))
+  gone <- c("authorships.institutions.lineage", "authorships.countries")
+  expect_false(any(gone %in% c(offered, unlist(info$filters))))
+  expect_true(all(gone %in% unlist(info$filters_unavailable)))
+  expect_false("raw_affiliation_strings.search" %in% unlist(info$filters))
+  # everything offered can be asked for, all at once as the page's facets do
+  r <- call_api(
+    url,
+    paste0(
+      "/?oqo=",
+      utils::URLencode('{"get_rows":"works"}', reserved = TRUE),
+      "&group_bys=",
+      paste(utils::head(offered, 20), collapse = ",")
+    )
+  )
+  expect_equal(r$status, 200L)
+})

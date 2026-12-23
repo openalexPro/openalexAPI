@@ -123,6 +123,9 @@ OQO --> oqo_to_sql() (registry) --> .api_execute() / .api_execute_groups() --> J
   (the filter compiles alike, temp names are numbered from 1 each time) and calls
   `.api_execute_groups(parts = TRUE)` per column. The page's facets use it; a facet with ticks
   is a request of its own without its own filter (`withoutFacet()` in `app.js`).
+- **What `/corpus` offers**: `.api_available()` binds every registry column's SQL once at startup
+  (`LIMIT 0`), as `need` names top-level columns only and a struct may lack the field (Zenodo:
+  no `institutions.lineage`). One unavailable column in `group_bys` fails the whole request.
 - **Errors**: `.api_abort(message, status, body)`; DuckDB binder errors (a struct field the
   corpus lacks) become a 400 in `.api_get()`.
 
