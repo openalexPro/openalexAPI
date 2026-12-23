@@ -3,7 +3,8 @@
 # The keys are the column ids OpenAlex's /query endpoint emits, as surveyed in
 # tools/spike_findings.md (not the column reference doc). Each entry is a
 # list with
-#   need: top-level corpus columns it needs (else "not available")
+#   need: top-level corpus columns it needs (else "not available"; whether a
+#     struct has the field too is checked by `.api_available()`)
 #   cond: function(op, value, con) -> SQL condition
 #   sort: SQL expression to sort by (scalars only), or NULL
 #   missing: SQL condition for a `null` value (field missing), or NULL
@@ -666,4 +667,49 @@
     }
   }
   list(registry = registry, groups = groups)
+}
+
+#' Registry columns the corpus can answer
+#'
+#' `need` names top-level columns only; a struct can still lack the field
+#' (Zenodo works have `authorships`, but no `institutions.lineage`). So each
+#' column's SQL is bound once, without reading rows (`LIMIT 0`), and a column
+#' DuckDB cannot bind is not available.
+#' @return Names of `.api_registry_works(con)`.
+#' @keywords internal
+#' @noRd
+.api_available <- function(con, columns) {
+  reg <- .api_registry_works(con)
+  groups <- .api_groups_works(con)
+  ok <- function(name) {
+    e <- reg[[name]]
+    if (!all(e$need %in% columns)) {
+      return(FALSE)
+    }
+    sql <- c(
+      e$sort,
+      e$missing,
+      if (name %in% names(groups)) groups[[name]],
+      if (isTRUE(e$search)) unlist(e$parts("has", "x", con, name)$regex)
+    )
+    if (!length(sql)) {
+      return(TRUE)
+    }
+    tryCatch(
+      {
+        DBI::dbGetQuery(
+          con,
+          paste("SELECT", paste(sql, collapse = ", "), "FROM works LIMIT 0")
+        )
+        TRUE
+      },
+      error = function(err) {
+        if (!grepl("Binder Error", conditionMessage(err), fixed = TRUE)) {
+          stop(err)
+        }
+        FALSE
+      }
+    )
+  }
+  names(reg)[vapply(names(reg), ok, TRUE)]
 }
