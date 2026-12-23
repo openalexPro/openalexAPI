@@ -1,4 +1,4 @@
-# openalexAPI (development version)
+# openalexAPI 0.1.11
 
 * Fixed: "Facets unavailable" on the web page for corpora whose works lack some of OpenAlex's nested fields (e.g. Zenodo works have `authorships`, but no `institutions.lineage`). `/corpus`, and so the page's facets, filter, sort and Group by menus, now offers a column only if the corpus has its fields too, not just the top-level column; the others are listed in `filters_unavailable`.
 
